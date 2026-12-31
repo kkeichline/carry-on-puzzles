@@ -1,7 +1,7 @@
 /* Offline support: save the whole app on first visit, then always open from the saved copy.
    __VERSION__ is replaced with the commit id when the site is deployed, which triggers an update. */
 const CACHE = 'carry-on-puzzles:__VERSION__';
-const FILES = ['./', 'app.css', 'app.js', 'art.js', 'sudoku.js', 'safe.js', 'puns.js', 'quip.js', 'nono.js', 'seats.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'app.css', 'app.js', 'art.js', 'sudoku.js', 'safe.js', 'puns.js', 'quip.js', 'nono.js', 'seats.js', 'liars.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

@@ -1,9 +1,9 @@
 {
 const $ = id => document.getElementById(id), KEY = 'carry-on-1';
-const GAMES = ['cq', 'su', 'sa', 'pi', 'sc'];
-const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sc: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
-const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram', sc: 'seating' };
-let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, sc: null, helped: false, helpedPi: false, helpedSc: false };
+const GAMES = ['cq', 'su', 'sa', 'pi', 'sc', 'll'];
+const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sc: ['', 'Easy', 'Medium', 'Hard', 'Expert'], ll: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
+const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram', sc: 'seating', ll: 'lost luggage' };
+let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, sc: null, ll: null, helped: false, helpedPi: false, helpedSc: false, helpedLl: false };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -24,6 +24,7 @@ function show(view) {
   if (view === 'sa') drawSa();
   if (view === 'pi') { layPi(); drawPi(); }
   if (view === 'sc') { laySc(); drawSc(); }
+  if (view === 'll') { layLl(); drawLl(); }
 }
 function ask(h, p, yes, no, onYes, onNo) {
   $('ask-h').textContent = h; $('ask-p').textContent = p; $('ask-yes').textContent = yes; $('ask-no').textContent = no;
@@ -31,15 +32,15 @@ function ask(h, p, yes, no, onYes, onNo) {
   $('ask').showModal();
 }
 // Games with rules explain themselves the first time.
-const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'], sc: ['sc-help', 'helpedSc'] };
+const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'], sc: ['sc-help', 'helpedSc'], ll: ['ll-help', 'helpedLl'] };
 const rules = g => { const [id, flag] = RULES[g]; S[flag] = true; save(); $(id).showModal(); };
 function start(g, level) {
-  const go = () => { dropStroke(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi, sc: newSc }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
+  const go = () => { dropStroke(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi, sc: newSc, ll: newLl }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
   if (S[g] && !S[g].done && S[g].touched) ask('Start a new puzzle?', `Your ${NAMES[g][S[g].level]} ${TITLE[g]} puzzle isn't finished.`, 'Start new', 'Keep the old one', go, () => show(g));
   else go();
 }
 // Winning happens on the game screen itself: the controls give way to the result.
-for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side'], ['sc', '.side']]) {
+for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side'], ['sc', '.side'], ['ll', '.side']]) {
   const w = document.createElement('section'); w.className = 'win'; w.id = g + '-win';
   w.innerHTML = (Art.scenes[g] || '') + '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
   $(g).querySelector(host).append(w);
@@ -50,7 +51,7 @@ const over = g => $(g).classList.toggle('over', !!S[g].done);
 function won(g, head, text) {
   const w = $(g + '-win'); const h = w.querySelector('h2'); h.textContent = head; w.querySelector('p').textContent = text;
   over(g); h.focus({ preventScroll: true });
-  if (g === 'sa' || g === 'pi' || g === 'sc') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
+  if (g === 'sa' || g === 'pi' || g === 'sc' || g === 'll') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const pop = (els, wait = (_, i) => i * 45) => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 260, delay: wait(el, i), easing: 'ease-out' })); };
@@ -478,6 +479,109 @@ $('sc-hint').onclick = () => {
   $('clues').children[h.clue]?.scrollIntoView({ block: 'nearest' });
 };
 
+/* ---------- lost luggage ---------- */
+// h: 0 unmarked, 1 lying, 2 honest. no: suspects ruled out, as bits. took: who is marked as the thief, or -1.
+// trial: while testing a guess, the marks (and undo steps) from before it began.
+const newLl = level => { const g = Liars.generate(level, Seats.CAST.length); return { ...g, h: Array(g.says.length).fill(0), no: 0, took: -1, trial: null, undo: [], check: false, done: false, touched: false }; };
+let llTip = null, llMsg = '';
+const whoLl = p => 'the ' + Seats.CAST[S.ll.cast[p]][0], faceLl = p => Seats.CAST[S.ll.cast[p]][1];
+const countLl = g => Liars.PLAN[g.level].told ? g.honest.filter(h => !h).length : null;
+const knowLl = g => { const all = (1 << g.says.length) - 1; return { h: g.h.map(m => m || 3), bag: g.took >= 0 ? 1 << g.took : all & ~g.no }; };
+const marksLl = g => [[...g.h], g.no, g.took];
+// Every suspect but this one is ruled out.
+const lastLl = (g, p) => (g.no | 1 << p) === (1 << g.says.length) - 1;
+const wrongLl = (g, p) => g.h[p] > 0 && (g.h[p] === 2) !== g.honest[p], wrongBag = (g, p) => g.took === p ? p !== g.thief : !!(g.no >> p & 1) && p === g.thief;
+function layLl() {
+  const g = S.ll, name = p => `the <i aria-hidden="true">${faceLl(p)}</i>&nbsp;<b>${Seats.CAST[g.cast[p]][0]}</b>`; llTip = null;
+  $('suspects').innerHTML = g.says.map((s, p) => `<li><div class="mug"><span aria-hidden="true">${faceLl(p)}</span><b>${Seats.CAST[g.cast[p]][0]}</b></div><div class="told"><p class="bubble">${Liars.words(s, name)}</p><p class="oops"></p><div class="marks"><button data-p="${p}" data-v="2">Honest</button><button data-p="${p}" data-v="1">Lying</button><button data-p="${p}" data-v="took">Took it</button><button data-p="${p}" data-v="not">Not it</button></div></div></li>`).join('');
+}
+// What is wrong with the marks as they stand, in words, for one statement or for the number of liars.
+const clashLl = (g, rule) => { const r = Liars.apply(rule, g.says, countLl(g), knowLl(g)); if (!r.bad) return r.all ? 'fits' : ''; return r.bad === 'many' ? 'Too many are marked as lying.' : r.bad === 'few' ? countLl(g) === null ? 'Someone has to be lying.' : 'Too many are marked as honest.' : g.h[rule] === 2 ? "Marked honest, but this can't be true." : g.h[rule] === 1 ? "Marked lying, but this can't be false." : "This doesn't fit either way."; };
+function drawLl() {
+  const g = S.ll, n = g.says.length, on = (el, k, t) => el.classList.toggle(k, !!t), was = g.trial, liars = countLl(g), marked = g.h.filter(m => m === 1).length, item = Liars.ITEMS[g.item];
+  over('ll'); $('ll-title').textContent = NAMES.ll[g.level] + ' lost luggage'; fly('ll', g.done ? 1 : Math.min(.95, (g.h.filter(Boolean).length + (g.took >= 0)) / (n + 1)));
+  const count = clashLl(g, 'count'), off = count && count !== 'fits';
+  $('case').innerHTML = `<span aria-hidden="true">${item[1]}</span><p>Someone took ${item[0]}. <b>${cap(liars === null ? 'at least one' : Liars.NUM[liars])} of the ${Liars.NUM[n]} ${liars === null || liars === 1 ? 'is' : 'are'} lying${liars === null ? ', maybe more' : ''}.</b> <small>${off ? count : marked ? `Marked so far: ${marked}.` : ''}</small></p>`; on($('case'), 'bad', off && !g.done);
+  let broken = off ? count : '';
+  [...$('suspects').children].forEach((li, p) => {
+    const c = clashLl(g, p), bad = !g.done && c && c !== 'fits', bag = g.took === p ? 2 : g.no >> p & 1, tip = !g.done && llTip?.who?.includes(p);
+    if (bad && !broken) broken = `${cap(whoLl(p))} would be ${g.h[p] === 2 ? 'honest while saying something false' : g.h[p] === 1 ? 'lying while saying something true' : 'neither honest nor lying'}.`;
+    on(li, 'true', g.h[p] === 2); on(li, 'lie', g.h[p] === 1); on(li, 'bad', bad); on(li, 'tip', tip); on(li, 'thief', bag === 2);
+    li.querySelector('.oops').textContent = bad ? c : '';
+    li.querySelectorAll('button').forEach(b => {
+      const v = b.dataset.v, down = v === 'took' ? bag === 2 : v === 'not' ? bag === 1 : g.h[p] === +v, slip = !g.done && g.check && !was && down && (+v ? wrongLl(g, p) : wrongBag(g, p));
+      b.setAttribute('aria-pressed', down); on(b, 'slip', slip); on(b, 'maybe', was && down && (v === 'took' ? was.took !== p : v === 'not' ? !(was.no >> p & 1) : was.h[p] !== g.h[p]));
+      b.setAttribute('aria-label', `${cap(whoLl(p))} ${{ 2: 'is honest', 1: 'is lying', took: 'took the bag', not: "didn't take the bag" }[v]}${slip ? ', mistake' : ''}`);
+    });
+  });
+  const full = g.h.every(Boolean), tested = was && JSON.stringify(marksLl(g)) !== JSON.stringify([was.h, was.no, was.took]);
+  const first = tested && broken && guessLl(g), left = g.h.filter(m => !m).length;
+  $('ll-say').textContent = llMsg || llTip?.say || (was ? !tested ? 'Pretend one animal is lying, or honest. Mark it, then mark what that would mean for the others.' : !broken ? 'No clash yet. What else would have to be true?'
+    : first?.wrong ? `That can't work. ${broken} So your guess was wrong.` : `That can't work. ${broken} Check the marks you added after your guess, and the ones before it.`
+    : full && g.took >= 0 && !g.done ? "Everyone is marked, but something doesn't add up yet." : full && !g.done ? 'Now, who took it?' : left < n || g.no || g.took >= 0 ? `${cap(Liars.NUM[left])} left to mark honest or lying.` : "Who's honest, who's lying, and who took it?");
+  if (!llMsg && llTip?.end) { const b = document.createElement('b'); b.textContent = llTip.end; $('ll-say').append(b); }
+  $('ll-say').classList.toggle('long', $('ll-say').textContent.length > 90); $('ll-hint').textContent = llTip?.go || 'Hint'; $('ll-hint').classList.toggle('ready', !!llTip?.go);
+  llMsg = '';
+  $('ll-tools').classList.toggle('trying', !!was); for (const [id, show] of [['ll-if', !was], ['ll-hint', !was], ['ll-check', !was], ['ll-clear', was], ['ll-keep', was]]) $(id).hidden = !show;
+  $('ll-undo').disabled = !g.undo.length || g.done; $('ll-hint').disabled = $('ll-if').disabled = g.done; $('ll-keep').disabled = !tested || !!broken; $('ll-clear').textContent = tested ? 'Clear guess' : 'Cancel'; $('ll-tools').classList.toggle('failed', !!(tested && broken)); $('ll-check').setAttribute('aria-pressed', g.check);
+}
+const backLl = (g, [h, no, took]) => { g.h = [...h]; g.no = no; g.took = took; };
+function setLl(change) {
+  const g = S.ll; if (g.done) return;
+  g.undo.push(marksLl(g)); if (g.undo.length > 60) g.undo.shift(); g.touched = true; llTip = null;
+  change(g); g.done = g.took === g.thief && g.h.every((m, p) => (m === 2) === g.honest[p] && m > 0); if (g.done) g.trial = null;
+  drawLl(); save();
+  if (g.done) {
+    const item = Liars.ITEMS[g.item]; $('ll-scene').innerHTML = `<div class="belt">${Art.scenes.belt}<span>${faceLl(g.thief)}</span><span>${item[1]}</span></div><div class="lineup">${g.honest.map((h, p) => `<i class="${h ? 'true' : 'lie'}">${faceLl(p)}</i>`).join('')}</div>`;
+    won('ll', `${cap(whoLl(g.thief))} took it!`, `${item[2]} ${g.honest[g.thief] ? 'And it was honest the whole time.' : 'And it lied about it, too.'}`); if (!calm.matches) $('ll-scene').querySelectorAll('.belt span').forEach(el => el.animate?.([{ transform: 'translateX(-260px)' }, { transform: 'none' }], { duration: 700, easing: 'ease-out' }));
+  }
+}
+// The first mark of a "What if?", and whether it truly leads to a contradiction. That is only claimed when every earlier mark is right.
+function guessLl(g) {
+  const t = g.trial, [h, no, took] = g.undo[1] || marksLl(g), i = h.findIndex((m, p) => m !== t.h[p] && m), out = no & ~t.no, all = (1 << g.says.length) - 1;
+  const mark = i >= 0 ? { i, v: h[i] } : took >= 0 && took !== t.took ? { bag: true, left: 1 << took } : out ? { bag: true, left: all & ~out } : null; if (!mark) return null;
+  const sound = t.h.every((m, p) => !m || (m === 2) === g.honest[p]) && (t.took < 0 || t.took === g.thief) && !(t.no >> g.thief & 1);
+  return { mark, wrong: sound && !!Liars.follow(g.says, countLl(g), knowLl({ ...t, says: g.says }), mark).bad };
+}
+const tookLl = (g, p) => { g.took = p; g.no &= ~(1 << p); };
+$('suspects').onclick = e => {
+  const b = e.target.closest('button'), g = S.ll; if (!b || g.done) return; const p = +b.dataset.p, v = b.dataset.v;
+  if (v === 'not' && !(g.no >> p & 1) && lastLl(g, p)) { llTip = null; llMsg = `Everyone else is ruled out, so it has to be ${whoLl(p)}.`; return drawLl(); }
+  setLl(() => { if (+v) g.h[p] = g.h[p] === +v ? 0 : +v; else if (v === 'took') { if (g.took === p) g.took = -1; else tookLl(g, p); } else { if (g.took === p) g.took = -1; g.no ^= 1 << p; } });
+};
+$('ll-undo').onclick = () => { const g = S.ll; if (g.done || !g.undo.length) return; backLl(g, g.undo.pop()); llTip = null; drawLl(); save(); };
+$('ll-if').onclick = () => { const g = S.ll; if (g.done || g.trial) return; if ([...g.says.keys(), 'count'].some(r => !['', 'fits'].includes(clashLl(g, r)))) { llTip = null; llMsg = 'Two of your marks already clash. Sort that out before you test a guess.'; return drawLl(); } g.trial = { h: [...g.h], no: g.no, took: g.took, undo: g.undo }; g.undo = []; llTip = null; drawLl(); save(); };
+const endLl = keep => { const g = S.ll, t = g.trial; if (!t || g.done) return; const first = !keep && g.undo.length ? guessLl(g) : null; g.trial = null; g.undo = keep ? [...t.undo, [t.h, t.no, t.took]].slice(-60) : t.undo; if (!keep) backLl(g, [t.h, t.no, t.took]); llTip = null; llMsg = keep ? 'Kept your guess.' : 'Back to where you were.';
+  // A failed guess teaches something: say what, and offer to mark it.
+  if (first?.wrong) { const { i, v, left } = first.mark, x = left && Liars.bits(left); llMsg = '';
+    if (!x) llTip = { who: [i], say: 'Your guess was wrong.', end: ` So ${whoLl(i)} is ${v === 2 ? 'lying' : 'honest'}.`, act: () => { g.h[i] = 3 - v; }, go: 'Mark it' };
+    else if (x.length === 1) llTip = { who: x, say: 'Your guess was wrong.', end: ` So it wasn't ${whoLl(x[0])}.`, act: () => { g.no |= 1 << x[0]; }, go: 'Mark it' };
+    else { const p = g.h.findIndex((_, p) => !(left >> p & 1)); llTip = { who: [p], say: 'Your guess was wrong.', end: ` So ${whoLl(p)} took it.`, act: () => tookLl(g, p), go: 'Mark it' }; } }
+  drawLl(); save(); };
+$('ll-clear').onclick = () => endLl(false); $('ll-keep').onclick = () => endLl(true);
+$('ll-check').onclick = () => { const g = S.ll; g.check = !g.check; llTip = null; if (g.check && !g.h.some((_, p) => wrongLl(g, p) || wrongBag(g, p))) llMsg = 'No mistakes so far.'; drawLl(); save(); };
+$('ll-hint').onclick = () => {
+  const g = S.ll, n = g.says.length, liars = countLl(g); if (g.done || g.trial) return;
+  if (llTip?.act) return setLl(llTip.act);
+  const tell = (who, say, act) => { const cut = say.lastIndexOf(' So '); llTip = { who, say: cut < 0 ? say : say.slice(0, cut), end: cut < 0 ? '' : say.slice(cut), act: act.fix || act, go: act.fix ? 'Clear it' : 'Mark it' }; };
+  const slip = g.h.findIndex((_, p) => wrongLl(g, p)), bag = g.h.findIndex((_, p) => wrongBag(g, p));
+  if (slip >= 0) tell([slip], `The mark on ${whoLl(slip)} isn't right.`, { fix: () => { g.h[slip] = 0; } });
+  else if (bag >= 0) tell([bag], g.took === bag ? `${cap(whoLl(bag))} isn't the thief.` : `${cap(whoLl(bag))} shouldn't be ruled out yet.`, { fix: () => { if (g.took === bag) g.took = -1; else g.no &= ~(1 << bag); } });
+  else {
+    const know = knowLl(g), left = Liars.bits(know.bag);
+    if (g.took < 0 && left.length === 1) tell(left, `Everyone else is ruled out, so ${whoLl(left[0])} took it.`, () => tookLl(g, left[0]));
+    else {
+      const h = Liars.hint(g.says, liars, know); if (!h) { llMsg = 'No hint for this one. Try New.'; return drawLl(); }
+      const e = h.step, about = h.kind === 'if' ? h.guess : e, one = about.bag ? Liars.bits(about.left).length === 1 ? Liars.bits(about.left) : [] : [about.i];
+      tell([...new Set([...one, ...(typeof e.rule === 'number' ? [e.rule] : [])])], Liars.explain(g.says, liars, h, whoLl, know), () => { if (!e.bag) g.h[e.i] = e.v; else { const r = Liars.bits(e.left); if (r.length === 1) tookLl(g, r[0]); else g.no |= e.cut; } });
+    }
+  }
+  drawLl();
+  $('ll').style.setProperty('--low', $('ll').querySelector('.side').offsetHeight + 'px');
+  // The animal the hint is about scrolls last, so it always ends up in view.
+  for (const p of [...llTip.who].reverse()) $('suspects').children[p].scrollIntoView({ block: 'nearest' });
+};
+
 /* ---------- boot: pick up where you left off ---------- */
 const boot = data => {
   let old = data?.view ? data : null;
@@ -505,9 +609,15 @@ const boot = data => {
       const plain = c => obj(c) && str(c.t) && Object.hasOwn(Seats.T, c.t) && nums([c.a], 1, 0, n - 1) && (Seats.T[c.t].n === 1 ? c.b === undefined : nums([c.b], 1, 0, n - 1) && c.b !== c.a) && (Seats.T[c.t].v ? nums([c.v], 1, 0, Seats.T[c.t].v(rows, wide) - 1) : c.v === undefined);
       const clue = c => obj(c) && (c.t === 'one' ? Array.isArray(c.of) && c.of.length === 2 && c.of.every(plain) && c.of[0].a === c.of[1].a : plain(c) && nums([c.j], 1, -1, Seats.T[c.t].joke.length - 1));
       return each(g.sol) && nums(g.cast, n, 0, Seats.CAST.length - 1) && new Set(g.cast).size === n && Array.isArray(g.clues) && g.clues.length > 0 && g.clues.length <= 40 && g.clues.every(c => clue(c) && Seats.holds(c, g.sol, wide))
-        && seats(g.at) && (g.done || g.at.some((s, p) => s !== g.sol[p])) && cross(g.no) && nums([g.sel], 1, -1, n - 1) && (g.mode === 'seat' || g.mode === 'x') && undos(g.undo, u => u.length === 2 && seats(u[0]) && cross(u[1])); }
+        && seats(g.at) && (g.done || g.at.some((s, p) => s !== g.sol[p])) && cross(g.no) && nums([g.sel], 1, -1, n - 1) && (g.mode === 'seat' || g.mode === 'x') && undos(g.undo, u => u.length === 2 && seats(u[0]) && cross(u[1])); },
+    ll: g => { const { n } = Liars.PLAN[g.level], top = (1 << n) - 1, flag = x => x === true || x === false, who = (x, i) => nums([x], 1, 0, n - 1) && x !== i;
+      const says = (s, i) => obj(s) && str(s.t) && Object.hasOwn(Liars.T, s.t) && (Liars.T[s.t].b ? who(s.b, i) : s.b === undefined) && (Liars.T[s.t].c ? who(s.c, i) && s.c !== s.b : s.c === undefined) && (Liars.T[s.t].k ? nums([s.k], 1, 1, n - 1) : s.k === undefined);
+      const marks = u => u.length === 3 && nums(u[0], n, 0, 2) && nums([u[1]], 1, 0, top - 1) && nums([u[2]], 1, -1, n - 1) && !(u[2] >= 0 && u[1] >> u[2] & 1), solved = u => u[2] === g.thief && u[0].every((m, p) => m === (g.honest[p] ? 2 : 1)), open = u => marks(u) && !solved(u);
+      return Array.isArray(g.honest) && g.honest.length === n && g.honest.every(flag) && g.honest.includes(false) && nums([g.thief], 1, 0, n - 1) && Array.isArray(g.says) && g.says.length === n && g.says.every(says) && g.says.every((s, i) => Liars.isTrue(s, i, g.honest, g.thief) === g.honest[i])
+        && nums(g.cast, n, 0, Seats.CAST.length - 1) && new Set(g.cast).size === n && nums([g.item], 1, 0, Liars.ITEMS.length - 1) && Liars.worlds(g.says, Liars.PLAN[g.level].told ? g.honest.filter(h => !h).length : null, 2).length === 1 && (g.done ? marks : open)([g.h, g.no, g.took]) && undos(g.undo, open)
+        && (g.trial === null || obj(g.trial) && open([g.trial.h, g.trial.no, g.trial.took]) && undos(g.trial.undo, open)); }
   };
-  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 }, sc: { undo: [], sel: -1, mode: 'seat' } };
+  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 }, sc: { undo: [], sel: -1, mode: 'seat' }, ll: { undo: [], trial: null } };
   for (const g in good) { const x = obj(S[g]) && { touched: true, ...fill[g], ...S[g] }; S[g] = x && [1, 2, 3, 4].includes(x.level) && good[g](x) ? x : null; }
   const view = str(S.view) && Object.hasOwn(good, S.view) && S[S.view] && !S[S.view].done ? S.view : 'home';
   try { show(view); } catch { if (view !== 'home') S[view] = null; show('home'); }
