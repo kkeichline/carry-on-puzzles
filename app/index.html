@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Carry-On puzzles</title>
-<meta name="claude:search" content="A pocket puzzle collection for phone and tablet with Cryptoquips (pun cryptograms), Sudoku, Nonograms (picture logic), Seating Chart (who sits where, from written clues), Lost Luggage (who is lying, and who took the bag) and Safecracker, a code-breaking deduction game similar to Turing Machine or Mastermind. Pick a game and a difficulty and it generates a fresh puzzle. The menu shows six plane windows: dawn clouds, farmland, a night city, a balloon over the sea, a plane full of animals and a suitcase on a parachute, and a small plane crosses the sky as each puzzle fills in.">
+<meta name="claude:search" content="A pocket puzzle collection for phone and tablet with Cryptoquips (pun cryptograms), Sudoku, Nonograms (picture logic), Seating Chart (who sits where, from written clues), Lost Luggage (who is lying, and who took the bag), Overhead Bin (fit odd-shaped bags into a space) and Safecracker, a code-breaking deduction game similar to Turing Machine or Mastermind. Pick a game and a difficulty and it generates a fresh puzzle. The menu shows seven plane windows: dawn clouds, farmland, a night city, a balloon over the sea, a plane full of animals, a suitcase on a parachute and a cart piled with bags, and a small plane crosses the sky as each puzzle fills in.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Carry-On">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,6 +19,7 @@
     <section><span class="view" data-view="pi"></span><div><h2>Nonograms</h2><p>Numbers hide a picture. <button class="link" data-rules="pi">How to play</button></p><button class="resume" id="pi-resume" hidden></button><div class="lv" id="pi-lv"></div></div></section>
     <section><span class="view" data-view="sc"></span><div><h2>Seating Chart</h2><p>Who sits where? <button class="link" data-rules="sc">How to play</button></p><button class="resume" id="sc-resume" hidden></button><div class="lv" id="sc-lv"></div></div></section>
     <section><span class="view" data-view="ll"></span><div><h2>Lost Luggage</h2><p>Someone took a bag. Who’s lying? <button class="link" data-rules="ll">How to play</button></p><button class="resume" id="ll-resume" hidden></button><div class="lv" id="ll-lv"></div></div></section>
+    <section><span class="view" data-view="ob"></span><div><h2>Overhead Bin</h2><p>Make every bag fit. <button class="link" data-rules="ob">How to play</button></p><button class="resume" id="ob-resume" hidden></button><div class="lv" id="ob-lv"></div></div></section>
   </div>
   <p id="offline" role="status" hidden></p>
 </main>
@@ -85,6 +86,26 @@
   </div>
 </main>
 
+<main id="ob" hidden>
+  <header class="bar"><button data-home>Menu</button><h1 id="ob-title"></h1><button data-rules="ob">Rules</button><button id="ob-new">New</button></header>
+  <div class="play ob">
+    <div id="bin"><div id="spots" role="group" aria-label="Overhead bin"></div><div id="packed"></div><div id="lid" aria-hidden="true"></div></div>
+    <div id="tray" role="group" aria-label="Bags to pack"></div>
+    <div class="side"><p id="ob-say" role="status"></p><p id="ob-sr" role="status"></p>
+      <div class="tools"><button id="ob-undo">Undo</button><button id="ob-empty">Empty</button><button id="ob-hint">Hint</button><button id="ob-check">OK so far?</button></div></div>
+  </div>
+  <div id="carry" aria-hidden="true" hidden></div>
+</main>
+
+<dialog id="ob-help" class="rules"><h2 tabindex="-1" autofocus>How to pack the bin</h2>
+  <p>Fit every bag into the bin. When it's packed, there are no gaps.</p>
+  <div class="eg" id="ob-eg"></div>
+  <ol><li><b>Drag</b> a bag into the bin. It snaps into place.</li>
+  <li><b>Tap</b> a bag to turn it. Bags turn, but they never flip over. On Easy, they already face the right way.</li>
+  <li><b>Changed your mind?</b> Tap a bag in the bin to take it out.</li></ol>
+  <p>Any way that fits is right. On Hard and Expert, a 🦺 space is already taken.</p>
+  <p><b>Stuck?</b> Hint shows you a bag that can go in. <b>OK so far?</b> tells you if the rest can still fit.</p>
+  <div class="foot"><button class="go" data-close>Got it</button></div></dialog>
 <dialog id="ll-help" class="rules"><h2 tabindex="-1" autofocus>How to find the thief</h2>
   <p>One of these animals took a bag. Each one tells you one thing. <b>Honest</b> animals say something true. <b>Liars</b> say something false.</p>
   <div class="eg"><div class="said"><i aria-hidden="true">🦊</i><p class="bubble">The 🦆&nbsp;<b>duck</b> took it.</p></div>
@@ -135,5 +156,5 @@
   <p><b>Expert tip:</b> every safe has exactly one solution, and no sensor is there for nothing. You can use that.</p>
   <div class="foot"><button class="go" data-close>Got it</button></div></dialog>
 <dialog id="ask"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="row"><button class="go" id="ask-yes"></button><button id="ask-no"></button></div></dialog>
-<script src="sudoku.js"></script><script src="safe.js"></script><script src="puns.js"></script><script src="quip.js"></script><script src="nono.js"></script><script src="seats.js"></script><script src="liars.js"></script><script src="art.js"></script><script src="app.js"></script>
+<script src="sudoku.js"></script><script src="safe.js"></script><script src="puns.js"></script><script src="quip.js"></script><script src="nono.js"></script><script src="seats.js"></script><script src="liars.js"></script><script src="bins.js"></script><script src="art.js"></script><script src="app.js"></script>
 </body></html>

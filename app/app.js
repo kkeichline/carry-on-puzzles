@@ -1,9 +1,9 @@
 {
 const $ = id => document.getElementById(id), KEY = 'carry-on-1';
-const GAMES = ['cq', 'su', 'sa', 'pi', 'sc', 'll'];
-const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sc: ['', 'Easy', 'Medium', 'Hard', 'Expert'], ll: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
-const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram', sc: 'seating', ll: 'lost luggage' };
-let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, sc: null, ll: null, helped: false, helpedPi: false, helpedSc: false, helpedLl: false };
+const GAMES = ['cq', 'su', 'sa', 'pi', 'sc', 'll', 'ob'];
+const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sc: ['', 'Easy', 'Medium', 'Hard', 'Expert'], ll: ['', 'Easy', 'Medium', 'Hard', 'Expert'], ob: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
+const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram', sc: 'seating', ll: 'lost luggage', ob: 'overhead bin' };
+let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, sc: null, ll: null, ob: null, helped: false, helpedPi: false, helpedSc: false, helpedLl: false, helpedOb: false };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -13,7 +13,7 @@ $('trail').innerHTML = Art.trail;
 for (const g of GAMES) $(g).querySelector('.bar').insertAdjacentHTML('beforeend', Art.flight(g));
 const fly = (g, part) => $(g).style.setProperty('--fly', Math.max(0, Math.min(1, part)).toFixed(3));
 function show(view) {
-  dropStroke();
+  dropStroke(); dropBag();
   S.view = view; if (view !== 'home') S.last = view; save();
   for (const v of ['home', ...GAMES]) $(v).hidden = v !== view;
   scrollTo(0, 0);
@@ -25,6 +25,7 @@ function show(view) {
   if (view === 'pi') { layPi(); drawPi(); }
   if (view === 'sc') { laySc(); drawSc(); }
   if (view === 'll') { layLl(); drawLl(); }
+  if (view === 'ob') { layOb(); drawOb(); }
 }
 function ask(h, p, yes, no, onYes, onNo) {
   $('ask-h').textContent = h; $('ask-p').textContent = p; $('ask-yes').textContent = yes; $('ask-no').textContent = no;
@@ -32,15 +33,15 @@ function ask(h, p, yes, no, onYes, onNo) {
   $('ask').showModal();
 }
 // Games with rules explain themselves the first time.
-const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'], sc: ['sc-help', 'helpedSc'], ll: ['ll-help', 'helpedLl'] };
+const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'], sc: ['sc-help', 'helpedSc'], ll: ['ll-help', 'helpedLl'], ob: ['ob-help', 'helpedOb'] };
 const rules = g => { const [id, flag] = RULES[g]; S[flag] = true; save(); $(id).showModal(); };
 function start(g, level) {
-  const go = () => { dropStroke(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi, sc: newSc, ll: newLl }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
+  const go = () => { dropStroke(); dropBag(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi, sc: newSc, ll: newLl, ob: newOb }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
   if (S[g] && !S[g].done && S[g].touched) ask('Start a new puzzle?', `Your ${NAMES[g][S[g].level]} ${TITLE[g]} puzzle isn't finished.`, 'Start new', 'Keep the old one', go, () => show(g));
   else go();
 }
 // Winning happens on the game screen itself: the controls give way to the result.
-for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side'], ['sc', '.side'], ['ll', '.side']]) {
+for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side'], ['sc', '.side'], ['ll', '.side'], ['ob', '.side']]) {
   const w = document.createElement('section'); w.className = 'win'; w.id = g + '-win';
   w.innerHTML = (Art.scenes[g] || '') + '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
   $(g).querySelector(host).append(w);
@@ -51,7 +52,7 @@ const over = g => $(g).classList.toggle('over', !!S[g].done);
 function won(g, head, text) {
   const w = $(g + '-win'); const h = w.querySelector('h2'); h.textContent = head; w.querySelector('p').textContent = text;
   over(g); h.focus({ preventScroll: true });
-  if (g === 'sa' || g === 'pi' || g === 'sc' || g === 'll') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
+  if (g === 'sa' || g === 'pi' || g === 'sc' || g === 'll' || g === 'ob') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const pop = (els, wait = (_, i) => i * 45) => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 260, delay: wait(el, i), easing: 'ease-out' })); };
@@ -62,7 +63,7 @@ for (const g of GAMES) {
   $(g + '-new').onclick = () => start(g, S[g].level);
 }
 document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => show('home'));
-document.querySelectorAll('[data-rules]').forEach(b => b.onclick = () => rules(b.dataset.rules));
+document.querySelectorAll('[data-rules]').forEach(b => b.onclick = () => { dropBag(); rules(b.dataset.rules); });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 /* ---------- cryptoquips ---------- */
@@ -583,6 +584,141 @@ $('ll-hint').onclick = () => {
   for (const p of [...llTip.who].reverse()) $('suspects').children[p].scrollIntoView({ block: 'nearest' });
 };
 
+/* ---------- overhead bin ---------- */
+// at: the square under each bag's top left corner, or -1 in the tray. turn: quarter turns from how it was dealt. sel: the bag in hand, or -1.
+const newOb = level => { const p = Bins.generate(level, Art.BAGS.length), n = p.bags.length; return { level, rows: p.rows, cols: p.cols, turns: p.turns, full: p.full, bags: p.bags, look: p.look, sol: p.sol, at: Array(n).fill(-1), turn: Array(n).fill(0), sel: -1, undo: [], done: false, touched: false }; };
+let obTip = null, obMsg = '', held = null, obTap = 0, obOut = 0, obC = 40, obM = 16;
+const nameOb = b => `the ${Art.BAGS[S.ob.look[b]].name} bag`, shapeOb = (b, t = S.ob.turn[b]) => Bins.turned(S.ob.bags[b], t), spanOb = s => [Math.max(...s.map(c => c[0])) + 1, Math.max(...s.map(c => c[1])) + 1];
+const gridWithout = b => { const g = S.ob; return Bins.gridOf(g, g.at.map((x, i) => i === b ? -1 : x), g.turn); };
+const fitsOb = (b, pos, t = S.ob.turn[b], grid = gridWithout(b)) => { const c = pos >= 0 && Bins.covers(S.ob, b, t, pos); return !!c && c.every(x => !grid[x]); };
+// Size the squares so the bin, the tray and the buttons share one screen.
+function sizeOb() {
+  const g = S.ob, el = $('ob'), play = el.querySelector('.play'), css = getComputedStyle(play), wide = play.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), across = innerWidth >= 540 && innerWidth > innerHeight;
+  const head = el.querySelector('.bar').offsetHeight, n = g.bags.length, big = Math.max(...g.bags.map(b => Math.max(...spanOb(b)))), low = across && innerHeight <= 500, right = low ? Math.min(380, Math.max(290, wide * .42)) : Math.min(380, Math.max(260, wide * .36)), tools = low ? 86 : across ? 190 : 112;
+  el.classList.toggle('across', across); el.style.setProperty('--right', right + 'px');
+  const w = across ? wide - right - 24 : wide, h = Math.max(across ? 180 : 320, innerHeight - head - (across ? low ? 26 : 60 : tools + 24)), trayW = across ? right : Math.min(w, 640), trayH = across ? h - tools : h * .4;
+  // Try a few tray layouts. The bin comes first, then the biggest bags.
+  let best = null;
+  for (let per = 3; per <= 6; per++) {
+    const lines = Math.ceil(n / per), m = Math.max(9, Math.min(46, ((trayW - (per - 1) * 6) / per - 10) / big, ((trayH - (lines - 1) * 6) / lines - 10) / big));
+    const c = Math.floor(Math.max(24, Math.min(130, (w - 28) / g.cols, (h - 44 - (across ? 0 : lines * (m * big + 16))) / g.rows)));
+    if (!best || c > best.c || c === best.c && m > best.m) best = { per, m, c };
+  }
+  obM = best.m; obC = best.c;
+  for (const [k, v] of [['--c', obC], ['--slot', obM * big + 10]]) el.style.setProperty(k, v + 'px'); el.style.setProperty('--per', best.per); el.style.setProperty('--cols', g.cols);
+}
+// The handle stays on its own square of the bag, and turns with it.
+const drawBag = (b, unit, t = S.ob.turn[b]) => { const s = shapeOb(b, t), [h, w] = spanOb(s); let at = S.ob.bags[b][0]; for (let i = 0; i < t; i++) at = [at[1], spanOb(shapeOb(b, i))[0] - 1 - at[0]]; return Art.bag(s, S.ob.look[b], w * unit, h * unit, at, t); };
+const rowsOb = b => { const s = shapeOb(b); return Array.from({ length: spanOb(s)[0] }, (_, r) => `row ${r + 1}, column${s.filter(c => c[0] === r).length > 1 ? 's' : ''} ${s.filter(c => c[0] === r).map(c => c[1] + 1).join(' and ')}`).join('; '); };
+function layOb() {
+  const g = S.ob; obTip = null; sizeOb();
+  $('spots').innerHTML = Array.from({ length: g.rows * g.cols }, (_, x) => g.full.includes(x) ? '<div class="gear">🦺</div>' : `<button class="spot" data-x="${x}"></button>`).join('');
+  $('tray').innerHTML = g.bags.map((_, b) => `<div class="slot" data-b="${b}" role="button" tabindex="0"></div>`).join('');
+}
+function drawOb() {
+  const g = S.ob, on = (el, k, t) => el.classList.toggle(k, !!t), grid = Bins.gridOf(g, g.at, g.turn), out = g.at.filter(x => x < 0).length;
+  over('ob'); $('ob-title').textContent = NAMES.ob[g.level] + ' overhead bin';
+  fly('ob', g.done ? 1 : Math.min(.95, g.bags.reduce((a, c, b) => a + (g.at[b] < 0 ? 0 : c.length), 0) / (g.rows * g.cols - g.full.length)));
+  $('packed').innerHTML = g.at.map((pos, b) => pos < 0 ? '' : `<div class="bag" data-b="${b}" role="button" tabindex="0" aria-label="${cap(nameOb(b))}, in the bin. Tap to take it out.">${drawBag(b, obC)}</div>`).join('') + (obTip?.pos >= 0 && !g.done ? `<div class="ghost" aria-hidden="true">${drawBag(obTip.b, obC, obTip.t)}</div>${obTip.x >= 0 ? '<div class="key" aria-hidden="true"></div>' : ''}` : '');
+  const place = (el, pos) => { el.style.left = pos % g.cols * obC + 'px'; el.style.top = Math.floor(pos / g.cols) * obC + 'px'; };
+  $('packed').querySelectorAll('.bag').forEach(el => { const b = +el.dataset.b; place(el, g.at[b]); on(el, 'tip', obTip?.b === b); on(el, 'away', held?.b === b && held.live); });
+  const ghost = $('packed').querySelector('.ghost'); if (ghost) { place(ghost, obTip.pos); if (obTip.x >= 0) place(ghost.nextElementSibling, obTip.x); }
+  [...$('tray').children].forEach((el, b) => {
+    const gone = g.at[b] >= 0; el.innerHTML = gone ? '' : drawBag(b, obM); on(el, 'gone', gone); on(el, 'sel', !gone && g.sel === b && !g.done); on(el, 'tip', !gone && obTip?.b === b); on(el, 'away', held?.b === b && held.live);
+    el.tabIndex = gone ? -1 : 0; el.setAttribute('aria-hidden', gone); el.setAttribute('aria-label', `${cap(nameOb(b))}, ${g.bags[b].length} squares: ${rowsOb(b)}.${g.turns ? ' Tap to turn it.' : ' Tap to pick it up.'}`);
+  });
+  $('spots').querySelectorAll('.spot').forEach(el => { const x = +el.dataset.x; el.setAttribute('aria-label', `Row ${Math.floor(x / g.cols) + 1}, square ${x % g.cols + 1}, ${grid[x] ? 'taken' : 'empty'}`); el.tabIndex = grid[x] ? -1 : 0; });
+  const stuck = out && !g.done && !g.bags.some((_, b) => g.at[b] < 0 && [0, 1, 2, 3].slice(0, g.turns ? 4 : 1).some(t => grid.some((_, x) => fitsOb(b, x, t, grid))));
+  $('ob-say').textContent = obMsg || obTip?.say || (stuck ? 'Nothing left fits these gaps. Take a bag out and try another way.' : g.sel >= 0 && !g.done ? g.turns ? 'Tap again to turn it. Drag it, or tap a square in the bin.' : `You're holding ${nameOb(g.sel)}. Drag it, or tap a square in the bin.` : out === g.bags.length ? g.turns ? 'Tap a bag to turn it. Drag it into the bin.' : 'Drag the bags into the bin.' : `${plural(out, 'bag')} to go.`);
+  obMsg = '';
+  $('ob-undo').disabled = !g.undo.length || g.done; $('ob-empty').disabled = out === g.bags.length || g.done; $('ob-hint').disabled = $('ob-check').disabled = g.done; $('ob-hint').textContent = obTip?.go || 'Hint'; on($('ob-hint'), 'ready', obTip?.go);
+}
+function setOb(change) {
+  const g = S.ob; if (g.done) return;
+  g.undo.push([[...g.at], [...g.turn]]); if (g.undo.length > 60) g.undo.shift(); g.touched = true; obTip = null;
+  change(g); g.done = g.at.every(x => x >= 0); if (g.done) g.sel = -1; drawOb(); save();
+  if (g.done) won('ob', 'Doors closed!', ['Not an inch to spare. The flight attendant is a little bit in love.', 'Everything fits. Please do not touch it, or breathe near it.', 'And you did it without sitting on anything.', 'Contents may have shifted. Not today, though.', 'The people behind you are clapping. Slowly, but still.'][Math.floor(Math.random() * 5)]);
+}
+const placeOb = (b, pos, t = S.ob.turn[b]) => { setOb(g => { g.at[b] = pos; g.turn[b] = t; g.sel = -1; }); if (!S.ob.done) pop([...$('packed').querySelectorAll(`[data-b="${b}"] svg`)]); };
+// A tap turns a bag in the tray, or takes one out of the bin.
+function tapOb(b) {
+  const g = S.ob; if (g.done) return;
+  if (g.at[b] >= 0) { obOut = Date.now(); return setOb(() => { g.at[b] = -1; g.sel = b; }); }
+  if (!g.turns) { g.sel = g.sel === b ? -1 : b; obTip = null; drawOb(); return save(); }
+  g.sel = b; setOb(() => { g.turn[b] = (g.turn[b] + 1) % 4; });
+  $('ob-sr').textContent = `Turned: ${rowsOb(b)}.`;
+  if (!calm.matches) $('tray').children[b].firstChild?.animate?.([{ transform: 'rotate(-90deg)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+}
+// The rules picture: two bags that lock together into a full two by three bin.
+{ const a = Art.bag([[0, 0], [0, 1], [1, 0]], 0, 52, 52), b = Art.bag([[0, 1], [1, 0], [1, 1]], 1, 52, 52); $('ob-eg').innerHTML = `<div class="packing"><span>${a}</span><b>+</b><span>${b}</span><b>=</b><span class="both">${a}${b}</span></div>`; }
+const endHold = () => { if (!held) return; $('carry').hidden = true; $('carry').innerHTML = ''; aimOb(-1); held = null; };
+const dropBag = () => { if (!held) return; endHold(); if (S.ob) drawOb(); };
+function aimOb(pos) { const c = pos >= 0 && held ? Bins.covers(S.ob, held.b, S.ob.turn[held.b], pos) : null; $('spots').childNodes.forEach((el, x) => el.classList.toggle('aim', !!c && c.includes(x))); }
+// Where the carried bag would land: the nearest place it fits, if that is close enough.
+function landOb(x, y) {
+  const g = S.ob, box = $('spots').getBoundingClientRect(), col = (x - held.w * obC / 2 - box.left) / obC, row = (y - held.h * obC / 2 - box.top) / obC; let best = -1, near = .85;
+  for (let r = Math.max(0, Math.floor(row) - 1); r <= Math.min(g.rows - held.h, Math.ceil(row) + 1); r++) for (let c = Math.max(0, Math.floor(col) - 1); c <= Math.min(g.cols - held.w, Math.ceil(col) + 1); c++) { const d = Math.hypot(r - row, c - col); if (d < near && fitsOb(held.b, r * g.cols + c, undefined, held.grid)) { near = d; best = r * g.cols + c; } }
+  held.over = row > -held.h && col > -held.w && row < g.rows && col < g.cols; return best;
+}
+const field = $('ob').querySelector('.play');
+field.addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-b]'), g = S.ob; if (!el || g.done || held || e.button) return; const b = +el.dataset.b; if (el.classList.contains('gone')) return;
+  const [h, w] = spanOb(shapeOb(b)); held = { id: e.pointerId, b, x: e.clientX, y: e.clientY, h, w, live: false, far: false, lift: e.pointerType === 'mouse' ? 0 : Math.max(46, h * obC / 2 + 22), pos: -1, grid: gridWithout(b) };
+  try { field.setPointerCapture(e.pointerId); } catch {}
+});
+field.addEventListener('pointermove', e => {
+  if (!held || e.pointerId !== held.id) return;
+  if (!held.live) { if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < (e.pointerType === 'mouse' ? 6 : 12)) return; held.live = true; obTip = null; S.ob.sel = -1; $('carry').innerHTML = drawBag(held.b, obC); $('carry').hidden = false; drawOb(); }
+  const x = e.clientX, y = e.clientY - held.lift, c = $('carry').style; c.left = x - held.w * obC / 2 + 'px'; c.top = y - held.h * obC / 2 + 'px';
+  // A small wobble is still a tap. Over the tray, the bag goes back to the tray.
+  held.far ||= Math.hypot(e.clientX - held.x, e.clientY - held.y) >= (e.pointerType === 'mouse' ? 6 : 18);
+  const t = $('tray').getBoundingClientRect(), home = e.clientY > t.top + 16 && e.clientY < t.bottom && e.clientX > t.left && e.clientX < t.right;
+  held.pos = held.far && !home ? landOb(x, y) : -1; if (home) held.over = false; aimOb(held.pos); $('carry').classList.toggle('no', held.far && held.pos < 0 && !!held.over);
+});
+field.addEventListener('pointerup', e => {
+  if (!held || e.pointerId !== held.id) return; const { b, far, pos, over: inside } = held, was = S.ob.at[b]; obTap = Date.now(); endHold();
+  if (!far) return tapOb(b);
+  if (pos >= 0 && pos !== was) return placeOb(b, pos);
+  if (pos < 0 && was >= 0 && !inside) return setOb(g => { g.at[b] = -1; });
+  if (pos < 0 && inside) obMsg = "It doesn't fit there."; drawOb();
+});
+field.addEventListener('pointercancel', e => { if (held?.id === e.pointerId) dropBag(); });
+field.addEventListener('contextmenu', e => { if (e.target.closest('[data-b]')) e.preventDefault(); });
+// Tapping a square puts the bag in hand there. Keyboards and VoiceOver also reach the bags through clicks.
+field.addEventListener('click', e => {
+  const g = S.ob; if (g.done || held) return; const el = e.target.closest('[data-b]'), spot = e.target.closest('.spot');
+  if (el) { if (Date.now() - obTap > 400 && !el.classList.contains('gone')) tapOb(+el.dataset.b); return; }
+  if (e.target.closest('.gear')) { obMsg = 'That space is taken.'; return drawOb(); }
+  // The second half of a double tap must not put the bag straight back.
+  if (!spot || Date.now() - obTap < 60 || Date.now() - obOut < 400) return; const x = +spot.dataset.x, b = g.sel;
+  if (b < 0) { obMsg = g.at.some(p => p < 0) ? 'Pick a bag first.' : ''; return drawOb(); }
+  const grid = gridWithout(b), r = Math.floor(x / g.cols), c = x % g.cols, mid = pos => { const s = Bins.covers(g, b, g.turn[b], pos); return Math.hypot(s.reduce((a, y) => a + Math.floor(y / g.cols), 0) / s.length - r, s.reduce((a, y) => a + y % g.cols, 0) / s.length - c); };
+  const can = [...grid.keys()].filter(pos => fitsOb(b, pos, undefined, grid) && Bins.covers(g, b, g.turn[b], pos).includes(x)).sort((p, q) => mid(p) - mid(q));
+  if (can.length) placeOb(b, can[0]); else { obMsg = g.turns ? "It doesn't fit there this way round." : "It doesn't fit there."; drawOb(); }
+});
+field.addEventListener('keydown', e => { const el = e.target.closest('[data-b]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const b = +el.dataset.b; tapOb(b); $('tray').children[b]?.focus(); } });
+addEventListener('resize', () => { if (S.view === 'ob' && S.ob) { endHold(); sizeOb(); drawOb(); } });
+$('ob-undo').onclick = () => { dropBag(); const g = S.ob; if (g.done || !g.undo.length) return; [g.at, g.turn] = g.undo.pop(); g.sel = -1; obTip = null; drawOb(); save(); };
+$('ob-empty').onclick = () => { dropBag(); if (S.ob.at.some(x => x >= 0)) setOb(g => { g.at = g.at.map(() => -1); g.sel = -1; }); };
+$('ob-check').onclick = () => { dropBag(); const g = S.ob; if (g.done) return; const f = Bins.finish(g, g.at, g.turn); obTip = null; obMsg = f ? 'Yes! The rest can still fit.' : f === false ? 'No. Something in the bin has to move.' : "Too early to say. Keep going."; drawOb(); };
+$('ob-hint').onclick = () => {
+  dropBag(); const g = S.ob; if (g.done) return; if (obTip?.act) return obTip.act();
+  const fresh = g.at.every(x => x < 0), f = fresh ? g.sol.map(([pos, t], b) => ({ b, pos, t })) : Bins.finish(g, g.at, g.turn);
+  if (f) {
+    // Point at the tightest square: the one the fewest bags could cover.
+    const grid = Bins.gridOf(g, g.at, g.turn), who = grid.map(() => new Set()), ways = grid.map(() => 0);
+    Bins.ways(g).forEach((by, b) => { if (g.at[b] < 0) by.flat().forEach(w => { if (w.c.every(x => !grid[x])) w.c.forEach(x => { who[x].add(b); ways[x]++; }); }); });
+    const x = [...grid.keys()].filter(x => !grid[x]).sort((a, b) => who[a].size - who[b].size || ways[a] - ways[b])[0], m = f.find(m => Bins.covers(g, m.b, m.t, m.pos).includes(x)), only = who[x].size === 1;
+    obTip = { ...m, x: only ? x : -1, say: only ? `Only ${nameOb(m.b)} can fill the ringed square.` : `${cap(nameOb(m.b))} can go here.`, go: 'Place it', act: () => placeOb(m.b, m.pos, m.t) };
+  } else {
+    const inside = [...g.at.keys()].filter(b => g.at[b] >= 0), without = b => Bins.finish(g, g.at.map((x, i) => i === b ? -1 : x), g.turn); let b = inside.find(without);
+    if (b === undefined) { const at = g.at.map(() => -1); b = inside.find(i => { at[i] = g.at[i]; if (Bins.finish(g, at, g.turn)) return false; at[i] = -1; return true; }); }
+    if (b === undefined) { obMsg = 'No hint yet. Try placing or moving a bag.'; return drawOb(); }
+    obTip = { b, say: `The rest can't fit while ${nameOb(b)} is there.`, go: 'Take it out', act: () => setOb(() => { g.at[b] = -1; }) };
+  }
+  drawOb();
+};
+
 /* ---------- boot: pick up where you left off ---------- */
 const boot = data => {
   let old = data?.view ? data : null;
@@ -611,6 +747,13 @@ const boot = data => {
       const clue = c => obj(c) && (c.t === 'one' ? Array.isArray(c.of) && c.of.length === 2 && c.of.every(plain) && c.of[0].a === c.of[1].a : plain(c) && nums([c.j], 1, -1, Seats.T[c.t].joke.length - 1));
       return each(g.sol) && nums(g.cast, n, 0, Seats.CAST.length - 1) && new Set(g.cast).size === n && Array.isArray(g.clues) && g.clues.length > 0 && g.clues.length <= 40 && g.clues.every(c => clue(c) && Seats.holds(c, g.sol, wide))
         && seats(g.at) && (g.done || g.at.some((s, p) => s !== g.sol[p])) && cross(g.no) && nums([g.sel], 1, -1, n - 1) && (g.mode === 'seat' || g.mode === 'x') && undos(g.undo, u => u.length === 2 && seats(u[0]) && cross(u[1])); },
+    ob: g => { const L = Bins.PLAN[g.level], n = L.rows * L.cols, k = L.sizes.length;
+      const bag = c => Array.isArray(c) && c.length > 2 && c.length < 7 && c.every(x => nums(x, 2, 0, 5)) && new Set(c.map(x => x.join())).size === c.length && c.some(x => !x[0]) && c.some(x => !x[1]);
+      if (g.rows !== L.rows || g.cols !== L.cols || g.turns !== L.turns || !nums(g.full, L.full, 0, n - 1) || !Array.isArray(g.bags) || g.bags.length !== k || !g.bags.every(bag) || !nums(g.look, k, 0, Art.BAGS.length - 1) || new Set(g.look).size !== k) return false;
+      // No bag may stick out or share a square, and the answer must fill the bin.
+      const fits = (at, turn) => { const used = [...g.full]; for (let b = 0; b < k; b++) if (at[b] >= 0) { const c = Bins.covers(g, b, turn[b], at[b]); if (!c) return -1; used.push(...c); } return new Set(used).size === used.length ? used.length : -1; };
+      const marks = u => u.length === 2 && nums(u[0], k, -1, n - 1) && nums(u[1], k, 0, L.turns ? 3 : 0) && fits(...u) >= 0, open = u => marks(u) && u[0].includes(-1);
+      return Array.isArray(g.sol) && g.sol.length === k && g.sol.every(x => nums(x, 2, 0, n - 1) && x[1] < (L.turns ? 4 : 1)) && fits(g.sol.map(x => x[0]), g.sol.map(x => x[1])) === n && (g.done ? marks([g.at, g.turn]) && fits(g.at, g.turn) === n : open([g.at, g.turn])) && nums([g.sel], 1, -1, k - 1) && (g.sel < 0 || g.at[g.sel] < 0) && undos(g.undo, open); },
     ll: g => { const { n } = Liars.PLAN[g.level], top = (1 << n) - 1, flag = x => x === true || x === false, who = (x, i) => nums([x], 1, 0, n - 1) && x !== i;
       const says = (s, i) => obj(s) && str(s.t) && Object.hasOwn(Liars.T, s.t) && (Liars.T[s.t].b ? who(s.b, i) : s.b === undefined) && (Liars.T[s.t].c ? who(s.c, i) && s.c !== s.b : s.c === undefined) && (Liars.T[s.t].k ? nums([s.k], 1, 1, n - 1) : s.k === undefined);
       const marks = u => u.length === 3 && nums(u[0], n, 0, 2) && nums([u[1]], 1, 0, top - 1) && nums([u[2]], 1, -1, n - 1) && !(u[2] >= 0 && u[1] >> u[2] & 1), solved = u => u[2] === g.thief && u[0].every((m, p) => m === (g.honest[p] ? 2 : 1)), open = u => marks(u) && !solved(u);
@@ -618,7 +761,7 @@ const boot = data => {
         && nums(g.cast, n, 0, Seats.CAST.length - 1) && new Set(g.cast).size === n && nums([g.item], 1, 0, Liars.ITEMS.length - 1) && Liars.worlds(g.says, Liars.PLAN[g.level].told ? g.honest.filter(h => !h).length : null, 2).length === 1 && (g.done ? marks : open)([g.h, g.no, g.took]) && undos(g.undo, open)
         && (g.trial === null || obj(g.trial) && open([g.trial.h, g.trial.no, g.trial.took]) && undos(g.trial.undo, open)); }
   };
-  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 }, sc: { undo: [], sel: -1, mode: 'seat' }, ll: { undo: [], trial: null } };
+  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 }, sc: { undo: [], sel: -1, mode: 'seat' }, ll: { undo: [], trial: null }, ob: { undo: [], sel: -1 } };
   for (const g in good) { const x = obj(S[g]) && { touched: true, ...fill[g], ...S[g] }; S[g] = x && [1, 2, 3, 4].includes(x.level) && good[g](x) ? x : null; }
   const view = str(S.view) && Object.hasOwn(good, S.view) && S[S.view] && !S[S.view].done ? S.view : 'home';
   try { show(view); } catch { if (view !== 'home') S[view] = null; show('home'); }
