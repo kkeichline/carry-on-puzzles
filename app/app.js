@@ -284,10 +284,21 @@ const boot = data => {
   // Older or damaged saves: fill gaps, drop anything unplayable.
   if (!S.seen || typeof S.seen !== 'object' || Array.isArray(S.seen)) S.seen = {};
   for (const n in S.seen) if (!Array.isArray(S.seen[n])) delete S.seen[n];
-  const need = { cq: ['cipher', 'key', 'guess', 'given'], su: ['puzzle', 'solution', 'val', 'notes'], sa: ['sensors', 'secret', 'dials'] };
+  // Every saved value is checked before it reaches the page, so an altered save can't run code or freeze the app.
+  const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), str = x => typeof x === 'string';
+  const nums = (a, n, lo, hi) => Array.isArray(a) && a.length === n && a.every(x => Number.isInteger(x) && x >= lo && x <= hi);
+  const code = a => nums(a, 3, 1, 5), letters = o => obj(o) && Object.entries(o).every(e => e.every(c => str(c) && /^[A-Z]$/.test(c)));
+  const undos = (u, ok) => Array.isArray(u) && u.length <= 60 && u.every(x => Array.isArray(x) && ok(x));
+  const good = {
+    cq: g => str(g.cipher) && g.cipher.length < 200 && letters(g.key) && letters(g.guess) && Array.isArray(g.given) && nums([g.id], 1, 0, Quip.bank.length - 1) && undos(g.undo, u => letters(u[0])),
+    su: g => nums(g.puzzle, 81, 0, 9) && nums(g.solution, 81, 1, 9) && nums(g.val, 81, 0, 9) && nums(g.notes, 81, 0, 1023) && nums([g.sel], 1, 0, 80) && undos(g.undo, u => nums(u[0], 81, 0, 9) && nums(u[1], 81, 0, 1023)),
+    sa: g => code(g.secret) && code(g.dials) && nums(g.cross, 3, 0, 63) && nums([g.par], 1, 0, 12) && str(g.say) && obj(g.out) && Array.isArray(g.wrong) && g.wrong.length <= 125 && g.wrong.every(code)
+      && Array.isArray(g.sensors) && g.sensors.length > 0 && g.sensors.length <= 5 && g.sensors.every(s => Array.isArray(s?.facts) && [1, 2].includes(s.facts.length) && s.facts.every(f => str(f) && Object.hasOwn(Safe.facts, f)) && nums([s.real], 1, 0, s.facts.length - 1))
+      && Array.isArray(g.log) && g.log.length <= 2000 && g.log.every(t => code(t?.code) && nums([t.sensor], 1, 0, g.sensors.length - 1))
+  };
   const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' } };
-  for (const g in need) S[g] = S[g] && S[g].level && need[g].every(k => S[g][k]) ? { touched: true, ...fill[g], ...S[g] } : null;
-  const view = need[S.view] && S[S.view] && !S[S.view].done ? S.view : 'home';
+  for (const g in good) { const x = obj(S[g]) && { touched: true, ...fill[g], ...S[g] }; S[g] = x && [1, 2, 3, 4].includes(x.level) && good[g](x) ? x : null; }
+  const view = Object.hasOwn(good, S.view) && S[S.view] && !S[S.view].done ? S.view : 'home';
   try { show(view); } catch { if (view !== 'home') S[view] = null; show('home'); }
 };
 const hot = window.claude?.hot;
@@ -301,7 +312,7 @@ if ('serviceWorker' in navigator && !local) {
   const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
-    navigator.storage?.persist?.().catch(() => {});
+    if (installed) navigator.storage?.persist?.().catch(() => {});
     // On iPhone and iPad the home screen app keeps its own copy, so it must be opened once while online.
     tell(apple && !installed ? 'To play offline: tap Share, then Add to Home Screen, and open it from there once while you have internet.' : 'Saved on this device. Ready to play offline.');
   }).catch(() => {});

@@ -6,7 +6,7 @@ A pocket puzzle collection for phone and tablet. Pick a game and a level, and it
 - **Sudoku**: one solution, no guessing, graded by the techniques needed
 - **Safecracker**: work out a 3-digit code by testing it against sensors
 
-Plain HTML, CSS and JavaScript, with no build step, no accounts and no tracking. Unfinished puzzles are kept in your own browser.
+Plain HTML, CSS and JavaScript, with no build step, no accounts and no tracking in the app itself. GitHub, which hosts it, logs visitor IP addresses. Unfinished puzzles are kept in your own browser.
 
 ## Play offline on iPhone or iPad
 
