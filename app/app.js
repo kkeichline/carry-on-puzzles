@@ -7,6 +7,10 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 /* ---------- shell ---------- */
+document.querySelectorAll('[data-view]').forEach(v => { v.innerHTML = Art.window(v.dataset.view); });
+$('trail').innerHTML = Art.trail;
+for (const g of ['cq', 'su', 'sa']) $(g).querySelector('.bar').insertAdjacentHTML('beforeend', Art.flight(g));
+const fly = (g, part) => $(g).style.setProperty('--fly', Math.max(0, Math.min(1, part)).toFixed(3));
 function show(view) {
   S.view = view; if (view !== 'home') S.last = view; save();
   for (const v of ['home', 'cq', 'su', 'sa']) $(v).hidden = v !== view;
@@ -30,15 +34,15 @@ function start(g, level) {
 // Winning happens on the game screen itself: the controls give way to the result.
 for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left']]) {
   const w = document.createElement('section'); w.className = 'win'; w.id = g + '-win';
-  w.innerHTML = '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
+  w.innerHTML = (Art.scenes[g] || '') + '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
   $(g).querySelector(host).append(w);
   const [again, menu] = w.querySelectorAll('button');
   again.onclick = () => start(g, S[g].level); menu.onclick = () => show('home');
 }
 const over = g => $(g).classList.toggle('over', !!S[g].done);
 function won(g, head, text) {
-  const w = $(g + '-win'); w.children[0].textContent = head; w.children[1].textContent = text;
-  over(g); w.children[0].focus({ preventScroll: true });
+  const w = $(g + '-win'); const h = w.querySelector('h2'); h.textContent = head; w.querySelector('p').textContent = text;
+  over(g); h.focus({ preventScroll: true });
   if (g === 'sa') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -46,7 +50,7 @@ const pop = els => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ t
 for (const g of ['cq', 'su', 'sa']) {
   $(g + '-lv').innerHTML = NAMES[g].slice(1).map((n, i) => `<button data-n="${i + 1}">${n}</button>`).join('');
   $(g + '-lv').onclick = e => { const n = e.target.closest('button')?.dataset.n; if (n) start(g, +n); };
-  $(g + '-resume').onclick = () => show(g);
+  $(g + '-resume').onclick = () => { try { show(g); } catch { S[g] = null; show('home'); } };
   $(g + '-new').onclick = () => start(g, S[g].level);
 }
 document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => show('home'));
@@ -70,7 +74,7 @@ function layCq() {
 let cqMsg = '';
 function drawCq() {
   const g = S.cq, used = Object.values(g.guess);
-  over('cq'); $('cq-title').textContent = NAMES.cq[g.level] + ' cryptoquip';
+  over('cq'); { const all = lettersCq(g); fly('cq', all.filter(c => g.guess[c]).length / all.length); } $('cq-title').textContent = NAMES.cq[g.level] + ' cryptoquip';
   document.querySelectorAll('#quote button').forEach(b => {
     const c = b.dataset.c, v = g.guess[c], bad = g.check && v && v !== g.key[c];
     b.firstChild.textContent = v || ''; b.classList.toggle('sel', c === g.sel && !g.done); b.classList.toggle('given', g.given.includes(c)); b.classList.toggle('bad', !!bad);
@@ -78,7 +82,7 @@ function drawCq() {
   });
   document.querySelectorAll('#keys button').forEach(b => { const u = used.includes(b.dataset.k); b.classList.toggle('used', u); b.classList.toggle('fixed', g.given.some(c => g.guess[c] === b.dataset.k)); b.setAttribute('aria-label', b.dataset.k + (u ? ', used' : '')); });
   const n = [...g.cipher].filter(c => c === g.sel).length;
-  $('cq-say').textContent = g.done ? 'Solved!' : cqMsg ? cqMsg : g.given.includes(g.sel) ? `${g.sel} is a starter letter. It stands for ${g.guess[g.sel]}.` : `What does ${g.sel} stand for? It appears ${n === 1 ? 'once' : n + ' times'}.`;
+  $('cq-say').textContent = g.done ? 'Solved!' : cqMsg ? cqMsg : g.given.includes(g.sel) ? `${g.sel} is already solved. It stands for ${g.guess[g.sel]}.` : `What does ${g.sel} stand for? It appears ${n === 1 ? 'once' : n + ' times'}.`;
   cqMsg = '';
   $('cq-undo').disabled = !g.undo.length || g.done; $('cq-erase').disabled = $('cq-hint').disabled = g.done; $('cq-check').setAttribute('aria-pressed', g.check);
 }
@@ -89,6 +93,10 @@ function setCq(change) {
   change(g);
   settleCq();
 }
+function reveal() {                           // the keyboard may be covering the next letter
+  const b = [...document.querySelectorAll('#quote .sel')], top = document.querySelector('#cq .desk').getBoundingClientRect().top;
+  if (b.length && !b.some(x => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= top; })) scrollBy(0, b[0].getBoundingClientRect().bottom - top + 12);
+}
 function settleCq() {
   const g = S.cq, all = lettersCq(g), before = [...document.querySelectorAll('#quote button')].filter(b => b.firstChild.textContent === g.guess[b.dataset.c]).map(b => b.dataset.c);
   g.done = all.every(c => g.guess[c] === g.key[c]);
@@ -96,7 +104,7 @@ function settleCq() {
     const text = [...g.cipher].filter(isL), at = text.indexOf(g.sel);
     g.sel = [...text.slice(at), ...text].find(c => !g.guess[c]) || g.sel;
   }
-  drawCq(); save();
+  drawCq(); save(); if (!g.done) reveal();
   pop([...document.querySelectorAll('#quote button')].filter(b => g.guess[b.dataset.c] && !before.includes(b.dataset.c)).map(b => b.firstChild));
   if (g.done) won('cq', Quip.raw[g.id], g.hints ? `Solved with ${g.hints} hint${g.hints > 1 ? 's' : ''}.` : 'Solved with no hints.');
   else if (all.every(c => g.guess[c])) ask('Not quite', 'Every letter is filled in, but something is off.', 'Show mistakes', 'Keep looking', () => { g.check = true; drawCq(); save(); });
@@ -137,7 +145,7 @@ const cells = [...$('board').children];
 let suMsg = '';
 function drawSu() {
   const g = S.su, v = g.val[g.sel];
-  over('su'); $('su-title').textContent = `${NAMES.su[g.level]} Sudoku`;
+  over('su'); fly('su', g.val.filter((v, c) => v && !g.puzzle[c]).length / g.puzzle.filter(v => !v).length); $('su-title').textContent = `${NAMES.su[g.level]} Sudoku`;
   cells.forEach((b, c) => {
     const n = g.val[c], bad = n && (g.check && n !== g.solution[c] || !g.puzzle[c] && Sudoku.peers[c].some(p => g.val[p] === n));
     b.innerHTML = n ? n : g.notes[c] ? `<span class="mini">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<span>${g.notes[c] >> d & 1 ? d : ''}</span>`).join('')}</span>` : '';
@@ -165,7 +173,7 @@ function enter(d) {
     const full = Sudoku.units.filter(u => u.includes(c) && new Set(u.map(x => g.val[x]).filter(Boolean)).size === 9);
     pop([...new Set(g.done ? cells.keys() : full.flat())].sort((a, b) => a - b).map(x => cells[x]).slice(0, 27));
   }
-  if (g.done) won('su', 'Every square in its place', `That's ${g.level === 1 || g.level === 4 ? 'an' : 'a'} ${NAMES.su[g.level]} puzzle solved.`);
+  if (g.done) won('su', 'Landed!', `Every square in its place. That's ${g.level === 1 || g.level === 4 ? 'an' : 'a'} ${NAMES.su[g.level]} puzzle solved.`);
   else if (g.val.every(Boolean)) ask('Not quite', 'The board is full, but something is off.', 'Show mistakes', 'Keep looking', () => { g.check = true; drawSu(); save(); });
 }
 $('board').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { S.su.sel = +b.dataset.c; drawSu(); save(); } };
@@ -174,7 +182,7 @@ $('erase').onclick = () => enter(0);
 $('su-hint').onclick = () => {
   const g = S.su; if (g.done) return;
   const bad = g.val.findIndex((v, c) => v && v !== g.solution[c]);
-  if (bad >= 0) { g.sel = bad; g.check = true; suMsg = 'Fix this one first.'; }
+  if (bad >= 0) { g.sel = bad; suMsg = `${g.val[bad]} is wrong here. Fix this one first.`; }
   else { const h = Sudoku.hint(g.val, g.solution); g.sel = h.c; suMsg = h.text; }
   drawSu(); save();
 };
@@ -201,25 +209,30 @@ const LOOT = [
 const DIAL = ['Left', 'Middle', 'Right'], same = (a, b) => a.join() === b.join();
 $('dials').innerHTML = DIAL.map((d, i) => `<div class="dial"><b>${d}</b><button data-i="${i}" data-s="1" aria-label="${d} dial up">▲</button><div class="face"><i></i><span></span></div><button data-i="${i}" data-s="-1" aria-label="${d} dial down">▼</button></div>`).join('');
 $('grid').innerHTML = DIAL.map((d, i) => `<div><span>${d}</span>${[1, 2, 3, 4, 5].map(n => `<button data-i="${i}" data-n="${n}" aria-label="${d} ${n}">${n}</button>`).join('')}</div>`).join('');
-const tries = g => new Set(g.log.map(t => t.code.join())).size + g.wrong.length;
+const tries = g => new Set([...g.log.map(t => t.code), ...g.wrong].map(c => c.join())).size;
 const fits = g => Safe.possible(g.sensors, g.log).filter(c => !g.wrong.some(w => same(w, c)));
 const phrase = (id, code) => { const f = Safe.facts[id]; return f.say[f.f(code)]; };
 // Which question the player believes a sensor watches: the only one, or the one left after crossing out.
 const live = (g, i) => { const f = g.sensors[i].facts; return f.length === 1 ? f[0] : g.out?.[i] == null ? null : f[1 - g.out[i]]; };
 // Mark each possible answer 'yes', 'no' or '' from the checks so far.
 const marks = (id, tests) => { const f = Safe.facts[id], yes = tests.filter(t => t.yes).map(t => f.f(t.code)), no = tests.filter(t => !t.yes).map(t => f.f(t.code)); return f.say.map((_, k) => no.includes(k) ? 'no' : yes.includes(k) ? 'yes' : yes.length ? 'no' : ''); };
+// Two different answers can't both be the secret's: the wrong question was crossed out.
+const clash = (id, tests) => { const f = Safe.facts[id].f, yes = new Set(tests.filter(t => t.yes).map(t => f(t.code))); return yes.size > 1 || tests.some(t => !t.yes && yes.has(f(t.code))); };
 function learned(g, i, t) {
   const id = live(g, i);
   if (!id) { const [a, b] = g.sensors[i].facts.map(f => phrase(f, t.code)); return `At least one of these is ${t.yes ? 'true' : 'false'}: ${a}, or ${b}.`; }
+  if (marks(id, g.log.filter(x => x.sensor === i)).every(m => m === 'no') || clash(id, g.log.filter(x => x.sensor === i))) return 'That can\'t be right, so this sensor must be watching the other question. Tap to un-cross it.';
   if (t.yes) return `In the secret code, ${phrase(id, t.code)}.`;
   const m = marks(id, g.log.filter(x => x.sensor === i)), rest = Safe.facts[id].say.filter((_, k) => m[k] !== 'no');
   return rest.length && rest.length < 3 ? `So in the secret code, ${rest.join(', or ')}.` : `So this is not true of the secret code: ${phrase(id, t.code)}.`;
 }
+let saFlash = '';
 function drawSa() {
   const g = S.sa, now = g.log.filter(t => same(t.code, g.dials)), left = 3 - now.length, code = g.dials.join(' '), n = tries(g), f = fits(g).length;
-  over('sa'); $('inside').hidden = !g.done; $('sa-title').textContent = NAMES.sa[g.level] + ' safe';
+  over('sa'); fly('sa', g.done ? 1 : Math.min(.9, tries(g) / (g.par + 1))); $('inside').hidden = !g.done; $('sa-title').textContent = NAMES.sa[g.level] + ' safe';
   document.querySelectorAll('#dials .face').forEach((el, i) => { el.lastChild.textContent = g.dials[i]; el.firstChild.style.transform = `rotate(${g.dials[i] * 72}deg)`; });
-  $('lights').innerHTML = [0, 1, 2].map(i => `<i class="${i < left ? 'on' : ''}"></i>`).join('') + `<span>${left ? `${left} check${left > 1 ? 's' : ''} left` : 'Change a dial'}</span>`;
+  $('lights').innerHTML = [0, 1, 2].map(i => `<i class="${i < left ? 'on' : ''}"></i>`).join('') + `<span>${saFlash ? saFlash : left ? `${left} check${left > 1 ? 's' : ''} left` : 'Change a dial'}</span>`;
+  saFlash = '';
   $('lead').textContent = `Codes tried: ${n}. Good target: ${g.par}.` + (g.wrong.length ? ` Not the code: ${g.wrong.map(w => w.join(' ')).join(', ')}.` : '') + (g.level === 1 && !g.done ? ` ${f} code${f === 1 ? ' matches' : 's match'} your answers so far.` : '');
   $('say').textContent = g.say;
   $('sensors').innerHTML = g.sensors.map((s, i) => {
@@ -229,7 +242,7 @@ function drawSa() {
       const chips = F.opts.split(' / ').map((o, k) => `<span class="${m[k] || ''} ${F.f(g.dials) === k ? 'mine' : ''}">${o}</span>`).join('');
       return `${two ? `<button class="name" data-q="${i},${j}" aria-pressed="${out}">${F.name}</button>` : `<h3>${F.name}</h3>`}<div class="chips ${out ? 'out' : ''}">${chips}</div>`;
     }).join('<em>or (only one is being watched)</em>');
-    const list = !known.length ? '' : id ? `<p class="done">${known.map(t => `${t.code.join(' ')} ${t.yes ? 'same' : 'different'}`).join(', ')}</p>`
+    const list = !known.length ? '' : id ? `<p class="done">${known.map(t => `${t.code.join(' ')} ${t.yes ? 'same' : 'different'}`).join(', ')}${two && (marks(id, known).every(m => m === 'no') || clash(id, known)) ? '. <b>That can\'t be right. It must be watching the other question.</b>' : ''}</p>`
       : `<ul>${known.map(t => `<li><b>${t.code.join(' ')} ${t.yes ? 'same' : 'different'}.</b> ${learned(g, i, t)}</li>`).join('')}</ul>`;
     return `<div class="sensor"><div class="top"><div class="q">${q}</div>${t ? `<span class="ans ${t.yes ? 'yes' : 'no'}">${t.yes ? 'Same' : 'Different'}</span>` : `<button class="chk" data-i="${i}" ${!left || g.done ? 'disabled' : ''}>Check<br>${code}</button>`}</div>${list}</div>`;
   }).join('');
@@ -255,12 +268,12 @@ $('hint').onclick = () => {
 };
 $('open').onclick = () => {
   const g = S.sa; g.touched = true;
-  if (!same(g.dials, g.secret)) { if (g.wrong.some(w => same(w, g.dials))) return upSa(`You already tried ${g.dials.join(' ')}.`); g.wrong.push(g.dials.slice()); return upSa(`${g.dials.join(' ')} isn't the code.`); }
+  if (!same(g.dials, g.secret)) { if (g.wrong.some(w => same(w, g.dials))) { saFlash = 'Already tried'; return upSa(`You already tried ${g.dials.join(' ')}.`); } g.wrong.push(g.dials.slice()); saFlash = `Not ${g.dials.join(' ')}`; return upSa(`${g.dials.join(' ')} isn't the code.`); }
   g.done = true; upSa(`Open! The code was ${g.secret.join(' ')}.`);
   const n = tries(g);
   const loot = LOOT[g.secret.reduce((a, b) => a * 5 + b, 0) % LOOT.length];
   $('inside').innerHTML = `<svg viewBox="0 0 200 110" role="img" aria-label="${loot[0]}"><rect x="30" y="4" width="140" height="102" rx="12" fill="#0f1c30"/><path d="M30 92h140v2q0 12-12 12H42q-12 0-12-12z" fill="#1b2d49"/>${loot[2]}</svg><div class="door" aria-hidden="true"><i></i></div>`;
-  won('sa', `Inside: ${loot[0]}!`, `${loot[1]} The code was ${g.secret.join(' ')}. ${n <= g.par ? `You cracked it in ${n}, right on target.` : `Codes tried: ${n}. Good target: ${g.par}.`}`);
+  won('sa', `Inside: ${loot[0]}!`, `${loot[1]} The code was ${g.secret.join(' ')}. ${!n ? 'You guessed it straight off!' : n < g.par ? `Codes tried first: ${n}, better than the target of ${g.par}.` : n === g.par ? `Codes tried first: ${n}, right on target.` : `Codes tried first: ${n}. Good target: ${g.par}.`}`);
 };
 
 /* ---------- boot: pick up where you left off ---------- */
@@ -280,4 +293,17 @@ const boot = data => {
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => S);
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
+
+/* ---------- offline ---------- */
+const local = ['localhost', '127.0.0.1'].includes(location.hostname) && !location.search.includes('offline');
+if ('serviceWorker' in navigator && !local) {
+  const tell = t => { $('offline').textContent = t; $('offline').hidden = false; };
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    navigator.storage?.persist?.().catch(() => {});
+    // On iPhone and iPad the home screen app keeps its own copy, so it must be opened once while online.
+    tell(apple && !installed ? 'To play offline: tap Share, then Add to Home Screen, and open it from there once while you have internet.' : 'Saved on this device. Ready to play offline.');
+  }).catch(() => {});
+}
 }
