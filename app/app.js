@@ -217,13 +217,14 @@ const LOOT = [
 const DIAL = ['Left', 'Middle', 'Right'], same = (a, b) => a.join() === b.join();
 $('dials').innerHTML = DIAL.map((d, i) => `<div class="dial"><b>${d}</b><button data-i="${i}" data-s="1" aria-label="${d} dial up">▲</button><div class="face"><i></i><span></span></div><button data-i="${i}" data-s="-1" aria-label="${d} dial down">▼</button></div>`).join('');
 $('grid').innerHTML = DIAL.map((d, i) => `<div><span>${d}</span>${[1, 2, 3, 4, 5].map(n => `<button data-i="${i}" data-n="${n}" aria-label="${d} ${n}">${n}</button>`).join('')}</div>`).join('');
-const tries = g => new Set([...g.log.map(t => t.code), ...g.wrong].map(c => c.join())).size;
+// The winning code never counts, but only once the safe is open: a count that didn't go up would give it away.
+const tries = g => new Set([...g.log.map(t => t.code), ...g.wrong].filter(c => !g.done || !same(c, g.secret)).map(c => c.join())).size;
 const fits = g => Safe.possible(g.sensors, g.log).filter(c => !g.wrong.some(w => same(w, c)));
 const phrase = (id, code) => { const f = Safe.facts[id]; return f.say[f.f(code)]; };
 // Which question the player believes a sensor watches: the only one, or the one left after crossing out.
 const live = (g, i) => { const f = g.sensors[i].facts; return f.length === 1 ? f[0] : g.out?.[i] == null ? null : f[1 - g.out[i]]; };
 // Mark each possible answer 'yes', 'no' or '' from the checks so far.
-const marks = (id, tests) => { const f = Safe.facts[id], yes = tests.filter(t => t.yes).map(t => f.f(t.code)), no = tests.filter(t => !t.yes).map(t => f.f(t.code)); return f.say.map((_, k) => no.includes(k) ? 'no' : yes.includes(k) ? 'yes' : yes.length ? 'no' : ''); };
+const marks = (id, tests) => { const f = Safe.facts[id], yes = tests.filter(t => t.yes).map(t => f.f(t.code)), no = tests.filter(t => !t.yes).map(t => f.f(t.code)); const m = f.say.map((_, k) => no.includes(k) ? 'no' : yes.includes(k) ? 'yes' : yes.length ? 'no' : ''); return m.filter(x => x !== 'no').length === 1 ? m.map(x => x || 'yes') : m; };
 // Two different answers can't both be the secret's: the wrong question was crossed out.
 const clash = (id, tests) => { const f = Safe.facts[id].f, yes = new Set(tests.filter(t => t.yes).map(t => f(t.code))); return yes.size > 1 || tests.some(t => !t.yes && yes.has(f(t.code))); };
 function learned(g, i, t) {
@@ -241,7 +242,7 @@ function drawSa() {
   document.querySelectorAll('#dials .face').forEach((el, i) => { el.lastChild.textContent = g.dials[i]; el.firstChild.style.transform = `rotate(${g.dials[i] * 72}deg)`; });
   $('lights').innerHTML = [0, 1, 2].map(i => `<i class="${i < left ? 'on' : ''}"></i>`).join('') + `<span>${saFlash ? saFlash : left ? `${left} check${left > 1 ? 's' : ''} left` : 'Change a dial'}</span>`;
   saFlash = '';
-  $('lead').textContent = `Codes tried: ${n}. Good target: ${g.par}.` + (g.wrong.length ? ` Not the code: ${g.wrong.map(w => w.join(' ')).join(', ')}.` : '') + (g.level === 1 && !g.done ? ` ${f} code${f === 1 ? ' matches' : 's match'} your answers so far.` : '');
+  $('lead').textContent = `Test codes used: ${n}. Good target: ${g.par}.` + (g.wrong.length ? ` Not the code: ${g.wrong.map(w => w.join(' ')).join(', ')}.` : '') + (g.level === 1 && !g.done ? ` ${f} code${f === 1 ? ' matches' : 's match'} your answers so far.` : '');
   $('say').textContent = g.say;
   $('sensors').innerHTML = g.sensors.map((s, i) => {
     const t = now.find(t => t.sensor === i), known = g.log.filter(t => t.sensor === i), id = live(g, i), two = s.facts.length > 1;
@@ -281,7 +282,7 @@ $('open').onclick = () => {
   const n = tries(g);
   const loot = LOOT[g.secret.reduce((a, b) => a * 5 + b, 0) % LOOT.length];
   $('inside').innerHTML = `<svg viewBox="0 0 200 110" role="img" aria-label="${loot[0]}"><rect x="30" y="4" width="140" height="102" rx="12" fill="#0f1c30"/><path d="M30 92h140v2q0 12-12 12H42q-12 0-12-12z" fill="#1b2d49"/>${loot[2]}</svg><div class="door" aria-hidden="true"><i></i></div>`;
-  won('sa', `Inside: ${loot[0]}!`, `${loot[1]} The code was ${g.secret.join(' ')}. ${!n ? 'You guessed it straight off!' : n < g.par ? `Codes tried first: ${n}, better than the target of ${g.par}.` : n === g.par ? `Codes tried first: ${n}, right on target.` : `Codes tried first: ${n}. Good target: ${g.par}.`}`);
+  won('sa', `Inside: ${loot[0]}!`, `${loot[1]} The code was ${g.secret.join(' ')}. ${!n ? 'You guessed it straight off!' : `You cracked it after ${plural(n, 'test code')}${n < g.par ? `, better than the target of ${g.par}` : n === g.par ? ', right on target' : `. Good target: ${g.par}`}.`}`);
 };
 
 /* ---------- nonograms ---------- */
