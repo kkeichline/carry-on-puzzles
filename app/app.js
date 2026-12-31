@@ -1,9 +1,9 @@
 {
 const $ = id => document.getElementById(id), KEY = 'carry-on-1';
-const GAMES = ['cq', 'su', 'sa', 'pi'];
-const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
-const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram' };
-let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, helped: false, helpedPi: false };
+const GAMES = ['cq', 'su', 'sa', 'pi', 'sc'];
+const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sc: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
+const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram', sc: 'seating' };
+let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, sc: null, helped: false, helpedPi: false, helpedSc: false };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -23,22 +23,23 @@ function show(view) {
   if (view === 'su') drawSu();
   if (view === 'sa') drawSa();
   if (view === 'pi') { layPi(); drawPi(); }
+  if (view === 'sc') { laySc(); drawSc(); }
 }
 function ask(h, p, yes, no, onYes, onNo) {
   $('ask-h').textContent = h; $('ask-p').textContent = p; $('ask-yes').textContent = yes; $('ask-no').textContent = no;
   $('ask-yes').onclick = () => { $('ask').close(); onYes(); }; $('ask-no').onclick = () => { $('ask').close(); onNo?.(); };
   $('ask').showModal();
 }
-// The two games with rules explain themselves the first time.
-const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'] };
+// Games with rules explain themselves the first time.
+const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'], sc: ['sc-help', 'helpedSc'] };
 const rules = g => { const [id, flag] = RULES[g]; S[flag] = true; save(); $(id).showModal(); };
 function start(g, level) {
-  const go = () => { dropStroke(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
+  const go = () => { dropStroke(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi, sc: newSc }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
   if (S[g] && !S[g].done && S[g].touched) ask('Start a new puzzle?', `Your ${NAMES[g][S[g].level]} ${TITLE[g]} puzzle isn't finished.`, 'Start new', 'Keep the old one', go, () => show(g));
   else go();
 }
 // Winning happens on the game screen itself: the controls give way to the result.
-for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side']]) {
+for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side'], ['sc', '.side']]) {
   const w = document.createElement('section'); w.className = 'win'; w.id = g + '-win';
   w.innerHTML = (Art.scenes[g] || '') + '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
   $(g).querySelector(host).append(w);
@@ -49,7 +50,7 @@ const over = g => $(g).classList.toggle('over', !!S[g].done);
 function won(g, head, text) {
   const w = $(g + '-win'); const h = w.querySelector('h2'); h.textContent = head; w.querySelector('p').textContent = text;
   over(g); h.focus({ preventScroll: true });
-  if (g === 'sa' || g === 'pi') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
+  if (g === 'sa' || g === 'pi' || g === 'sc') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const pop = (els, wait = (_, i) => i * 45) => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 260, delay: wait(el, i), easing: 'ease-out' })); };
@@ -385,6 +386,98 @@ addEventListener('keydown', e => {
   else if (e.key === 'x' && !e.repeat) tapPi(g.sel, '2');
 });
 
+/* ---------- seating chart ---------- */
+// at: seat of each passenger, or -1. no: seats ruled out for each passenger, as bits. sel: the passenger in hand, or -1.
+const newSc = level => { const g = Seats.generate(level), n = g.sol.length; return { ...g, at: Array(n).fill(-1), no: Array(n).fill(0), sel: -1, mode: 'seat', undo: [], check: false, done: false, touched: false }; };
+let scTip = null, scMsg = '';
+const wideSc = () => Seats.PLAN[S.sc.level].wide, whoSc = p => 'the ' + Seats.CAST[S.sc.cast[p]][0], faceSc = p => Seats.CAST[S.sc.cast[p]][1], seatSc = s => Seats.seatName(s, wideSc());
+const listed = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
+function laySc() {
+  const g = S.sc, w = wideSc(), n = g.sol.length, deck = $('deck'); scTip = null;
+  deck.className = 'w' + w; deck.classList.toggle('tall', n > 8);
+  const mid = w / 2 + (w === 2 ? 1 : 0), cell = (s, c) => `<button data-s="${s}" class="seat${Seats.isWin(s, w) ? c ? ' pane-l rt' : ' pane-l' : ''}"><span></span></button>`;
+  let h = ''; const line = (f, aisle) => { for (let c = 0; c < w; c++) { if (c === mid) h += aisle; h += f(c); } if (mid === w) h += aisle; };
+  h += '<b class="nose">Front of plane</b>'; line(c => `<b>${'ABCD'[c]}</b>`, '<b></b>');
+  for (let r = 0; r < n / w; r++) line(c => cell(r * w + c, c), `<b class="num">${r + 1}</b>`);
+  deck.innerHTML = h;
+  $('crew').className = 'n' + n; $('crew').innerHTML = g.sol.map((_, p) => `<button data-p="${p}"><span>${faceSc(p)}</span><i class="dots w${w}">${'<i></i>'.repeat(n)}</i></button>`).join('');
+  const name = p => `the <i aria-hidden="true">${faceSc(p)}</i>&nbsp;<b>${Seats.CAST[g.cast[p]][0]}</b>`;
+  $('clues').innerHTML = g.clues.map(c => { const j = Seats.joke(c); return `<li><p>${c.t === 'one' ? 'One is true, one is false:' + c.of.map(x => `<span class="half">${cap(Seats.line(x, name, w))}</span>`).join('') : Seats.words(c, name, w)}${j ? ` <small>${j}</small>` : ''}</p><span class="mark"></span></li>`; }).join('');
+}
+// true, false, or null while someone in the clue is still standing
+const fitsSc = c => Seats.party(c).every(p => S.sc.at[p] >= 0) ? Seats.holds(c, S.sc.at, wideSc()) : null;
+const badNo = (g, p) => g.at[p] < 0 && !!(g.no[p] >> g.sol[p] & 1);
+function drawSc() {
+  const g = S.sc, w = wideSc(), on = (el, k, t) => el.classList.toggle(k, !!t), sel = g.done ? -1 : g.sel, all = !g.at.includes(-1);
+  over('sc'); $('sc-title').textContent = NAMES.sc[g.level] + ' seating chart'; fly('sc', g.done ? 1 : Math.min(.95, g.at.filter(s => s >= 0).length / g.at.length));
+  $('deck').querySelectorAll('.seat').forEach((b, s) => {
+    const p = g.at.indexOf(s), x = sel >= 0 && p < 0 && g.at[sel] < 0 && g.no[sel] >> s & 1, bad = !g.done && g.check && (p >= 0 ? g.sol[p] !== s : x && g.sol[sel] === s);
+    b.firstChild.textContent = p >= 0 ? faceSc(p) : ''; on(b, 'full', p >= 0); on(b, 'x', x); on(b, 'sel', p >= 0 && p === sel); on(b, 'bad', bad); on(b, 'tip', !g.done && scTip?.seats?.includes(s)); on(b, 'free', sel >= 0 && p < 0 && !x);
+    b.setAttribute('aria-label', `Seat ${seatSc(s)}, ${Seats.isWin(s, w) ? 'window' : 'aisle'}, ${p >= 0 ? whoSc(p) : x ? `ruled out for ${whoSc(sel)}` : 'empty'}${bad ? ', mistake' : ''}`);
+  });
+  $('crew').querySelectorAll('button').forEach((b, p) => {
+    const out = g.sol.map((_, s) => g.no[p] >> s & 1 || (g.at.includes(s) && g.at[p] !== s));
+    on(b, 'in', g.at[p] >= 0); on(b, 'tip', scTip?.with?.includes(p)); on(b, 'bad', g.check && badNo(g, p)); b.setAttribute('aria-pressed', p === sel);
+    [...b.lastChild.children].forEach((d, s) => on(d, 'out', out[s]));
+    b.setAttribute('aria-label', cap(whoSc(p)) + (g.at[p] >= 0 ? `, in seat ${seatSc(g.at[p])}` : `, ${plural(out.filter(o => !o).length, 'seat')} possible`));
+  });
+  [...$('clues').children].forEach((li, k) => { const f = fitsSc(g.clues[k]); on(li, 'ok', f); on(li, 'bad', f === false); on(li, 'tip', scTip?.clue === k); li.lastChild.textContent = f === null ? '' : f ? 'Fits so far' : "Doesn't fit"; });
+  const me = sel >= 0 && whoSc(sel), out = g.mode === 'x';
+  $('sc-say').textContent = scMsg || scTip?.say || (all && !g.done ? "Everyone has a seat, but the red clues don't fit yet. " + (me ? `Tap a seat to swap ${me} into it.` : 'Tap two passengers to swap them.')
+    : !me ? g.at.every(s => s < 0) ? 'Tap a passenger, then a seat.' : '' : g.at[sel] >= 0 ? out ? `Turn off Rule out to move ${me}.` : `Tap a new seat for ${me}, or tap ${me} again to take it out.` : out ? `Tap seats ${me} can't have.` : `Tap a seat for ${me}.`);
+  scMsg = '';
+  $('sc-undo').disabled = !g.undo.length || g.done; $('sc-hint').disabled = g.done; $('sc-check').setAttribute('aria-pressed', g.check);
+  $('sc-mode').setAttribute('aria-pressed', out);
+}
+function setSc(change) {
+  const g = S.sc; if (g.done) return;
+  g.undo.push([[...g.at], [...g.no]]); if (g.undo.length > 60) g.undo.shift(); g.touched = true; scTip = null;
+  change(g); g.done = g.at.every((s, p) => s === g.sol[p]);
+  drawSc(); save();
+  if (g.done) {
+    const p = Math.floor(Math.random() * g.sol.length), w = wideSc();
+    pop([...$('deck').querySelectorAll('.seat')], b => (Math.floor(b.dataset.s / w) * 2 + b.dataset.s % w) * 70);
+    won('sc', 'Cleared for takeoff!', `Everyone's buckled in, and ${whoSc(p)} ${['has already asked for snacks', 'is asleep before the safety talk', 'would like to swap seats', 'clapped, and we have not even left yet', 'is asking for the wifi password'][Math.floor(Math.random() * 5)]}.`);
+  }
+}
+$('deck').onclick = e => {
+  const b = e.target.closest('.seat'), g = S.sc; if (!b || g.done) return;
+  const s = +b.dataset.s, p = g.at.indexOf(s), me = g.sel;
+  if (me < 0 && p < 0) { scMsg = 'Tap a passenger first.'; return drawSc(); }
+  if (p >= 0 && (me < 0 || (p !== me && g.mode === 'x'))) { g.sel = p; scTip = null; drawSc(); return save(); }
+  if (p >= 0 && p !== me) {                    // someone is sitting there: swap, or take their place
+    scMsg = g.at[me] >= 0 ? `${cap(whoSc(me))} and ${whoSc(p)} swapped seats.` : `${cap(whoSc(me))} took the seat. ${cap(whoSc(p))} needs a new one.`;
+    return setSc(() => { g.at[p] = g.at[me]; if (g.at[p] >= 0) g.no[p] &= ~(1 << g.at[p]); g.at[me] = s; g.no[me] &= ~(1 << s); g.sel = -1; });
+  }
+  if (p >= 0) return setSc(() => { g.at[me] = -1; });
+  if (g.mode === 'seat') return setSc(() => { g.at[me] = s; g.no[me] &= ~(1 << s); g.sel = -1; });
+  if (g.at[me] >= 0) return drawSc();
+  setSc(() => { g.no[me] ^= 1 << s; });
+};
+$('crew').onclick = e => { const b = e.target.closest('button'), g = S.sc; if (!b || g.done) return; const p = +b.dataset.p; g.sel = g.sel === p ? -1 : p; scTip = null; drawSc(); save(); };
+$('sc-mode').onclick = () => { const g = S.sc; if (g.done) return; g.mode = g.mode === 'x' ? 'seat' : 'x'; drawSc(); save(); };
+$('sc-undo').onclick = () => { const g = S.sc; if (g.done || !g.undo.length) return; [g.at, g.no] = g.undo.pop(); scTip = null; drawSc(); save(); };
+$('sc-check').onclick = () => { const g = S.sc; g.check = !g.check; if (g.check && !g.at.some((s, p) => s >= 0 && s !== g.sol[p] || badNo(g, p))) scMsg = 'No mistakes so far.'; drawSc(); save(); };
+$('sc-hint').onclick = () => {
+  const g = S.sc, n = g.sol.length; if (g.done) return;
+  if (scTip?.act) { const act = scTip.act; return setSc(() => { act(); }); }
+  const wrong = g.at.findIndex((s, p) => s >= 0 && s !== g.sol[p]), crossed = g.at.findIndex((_, p) => badNo(g, p));
+  if (wrong >= 0) { g.sel = wrong; g.mode = 'seat'; scTip = { seats: [g.at[wrong]], act: () => { g.at[wrong] = -1; }, say: `${cap(whoSc(wrong))} is in the wrong seat. Move ${whoSc(wrong)}, or tap Hint again to take it out.` }; drawSc(); return save(); }
+  if (crossed >= 0) { g.sel = crossed; scTip = { seats: [g.sol[crossed]], act: () => { g.no[crossed] &= ~(1 << g.sol[crossed]); }, say: `${cap(whoSc(crossed))} could still have ${seatSc(g.sol[crossed])}. Tap Hint again to clear the cross.` }; drawSc(); return save(); }
+  const taken = g.at.reduce((m, s) => s < 0 ? m : m | 1 << s, 0), can = g.at.map((s, p) => s >= 0 ? 1 << s : (1 << n) - 1 & ~g.no[p] & ~taken);
+  const h = Seats.hint(g.clues, can, g.at.map(s => s >= 0), wideSc()); if (!h) { scMsg = 'No hint for this one. Try New.'; return drawSc(); }
+  const who = whoSc(h.who), at = seatSc(h.seat), cut = h.kind === 'cut', left = cut && Seats.bits(can[h.who]).filter(s => !h.cut.includes(s)), few = cut && h.cut.length < Math.min(4, left.length);
+  // Say why: a clue about two passengers depends on where the other one can sit.
+  const others = h.clue === undefined ? [] : Seats.party(g.clues[h.clue]).filter(p => p !== h.who), standing = others.filter(p => g.at[p] < 0);
+  const why = !others.length ? '' : standing.length ? `wherever ${listed(standing.map(whoSc))} ${standing.length > 1 ? 'sit' : 'sits'}, ` : `with ${listed(others.map(p => `${whoSc(p)} in ${seatSc(g.at[p])}`))}, `, clue = `Clue ${h.clue + 1}: ${why}${who}`;
+  // The seats that light up are always the ones the words name.
+  g.sel = h.who; scTip = { clue: h.clue, with: standing, seats: !cut ? [h.seat] : few ? h.cut : left, act: cut ? () => { h.cut.forEach(s => { g.no[h.who] |= 1 << s; }); g.sel = -1; } : () => { g.at[h.who] = h.seat; g.no[h.who] &= ~(1 << h.seat); g.sel = -1; },
+    say: { last: `Only one seat is left for ${who}: ${at}.`, only: `Nobody else can have ${at}, so it goes to ${who}.`, clue: `${clue} must be in ${at}.`, cut: cut && (few ? `${clue} can't be in ${listed(h.cut.map(seatSc)).replace(' and ', ' or ')}.` : `${clue} must be in ${listed(left.map(seatSc)).replace(' and ', ' or ')}.`) }[h.kind] + ' Tap Hint again to do it.' };
+  drawSc(); save();
+  for (const [k, el] of [['--top', '.top'], ['--low', '.side']]) $('sc').style.setProperty(k, $('sc').querySelector(el).offsetHeight + 'px');
+  $('clues').children[h.clue]?.scrollIntoView({ block: 'nearest' });
+};
+
 /* ---------- boot: pick up where you left off ---------- */
 const boot = data => {
   let old = data?.view ? data : null;
@@ -406,9 +499,15 @@ const boot = data => {
       && Array.isArray(g.log) && g.log.length <= 2000 && g.log.every(t => code(t?.code) && nums([t.sensor], 1, 0, g.sensors.length - 1)),
     pi: g => { const size = Nono.SIZE[g.level], grid = (s, re) => str(s) && s.length === size * size && re.test(s);
       return g.n === size && grid(g.sol, /^[01]+$/) && g.sol.includes('1') && grid(g.cells, /^[012]+$/) && nums([g.pic], 1, -1, Nono.PICS[g.level].length - 1) && nums([g.crew], 1, 0, Nono.CREW - 1) && nums([g.sel], 1, 0, size * size - 1)
-        && (g.mark === '1' || g.mark === '2') && Array.isArray(g.undo) && g.undo.length <= 60 && g.undo.every(u => grid(u, /^[012]+$/)); }
+        && (g.mark === '1' || g.mark === '2') && Array.isArray(g.undo) && g.undo.length <= 60 && g.undo.every(u => grid(u, /^[012]+$/)); },
+    sc: g => { const { rows, wide } = Seats.PLAN[g.level], n = rows * wide, top = (1 << n) - 1, each = a => nums(a, n, 0, n - 1) && new Set(a).size === n;
+      const seats = a => nums(a, n, -1, n - 1) && a.every((s, p) => s < 0 || a.indexOf(s) === p), cross = a => nums(a, n, 0, top);
+      const plain = c => obj(c) && str(c.t) && Object.hasOwn(Seats.T, c.t) && nums([c.a], 1, 0, n - 1) && (Seats.T[c.t].n === 1 ? c.b === undefined : nums([c.b], 1, 0, n - 1) && c.b !== c.a) && (Seats.T[c.t].v ? nums([c.v], 1, 0, Seats.T[c.t].v(rows, wide) - 1) : c.v === undefined);
+      const clue = c => obj(c) && (c.t === 'one' ? Array.isArray(c.of) && c.of.length === 2 && c.of.every(plain) && c.of[0].a === c.of[1].a : plain(c) && nums([c.j], 1, -1, Seats.T[c.t].joke.length - 1));
+      return each(g.sol) && nums(g.cast, n, 0, Seats.CAST.length - 1) && new Set(g.cast).size === n && Array.isArray(g.clues) && g.clues.length > 0 && g.clues.length <= 40 && g.clues.every(c => clue(c) && Seats.holds(c, g.sol, wide))
+        && seats(g.at) && (g.done || g.at.some((s, p) => s !== g.sol[p])) && cross(g.no) && nums([g.sel], 1, -1, n - 1) && (g.mode === 'seat' || g.mode === 'x') && undos(g.undo, u => u.length === 2 && seats(u[0]) && cross(u[1])); }
   };
-  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 } };
+  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 }, sc: { undo: [], sel: -1, mode: 'seat' } };
   for (const g in good) { const x = obj(S[g]) && { touched: true, ...fill[g], ...S[g] }; S[g] = x && [1, 2, 3, 4].includes(x.level) && good[g](x) ? x : null; }
   const view = str(S.view) && Object.hasOwn(good, S.view) && S[S.view] && !S[S.view].done ? S.view : 'home';
   try { show(view); } catch { if (view !== 'home') S[view] = null; show('home'); }

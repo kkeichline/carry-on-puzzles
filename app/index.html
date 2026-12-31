@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Carry-On puzzles</title>
-<meta name="claude:search" content="A pocket puzzle collection for phone and tablet with Cryptoquips (pun cryptograms), Sudoku, Nonograms (picture logic) and Safecracker, a code-breaking deduction game similar to Turing Machine or Mastermind. Pick a game and a difficulty and it generates a fresh puzzle. The menu shows four plane windows: dawn clouds, farmland, a night city and a balloon over the sea, and a small plane crosses the sky as each puzzle fills in.">
+<meta name="claude:search" content="A pocket puzzle collection for phone and tablet with Cryptoquips (pun cryptograms), Sudoku, Nonograms (picture logic), Seating Chart (who sits where, from written clues) and Safecracker, a code-breaking deduction game similar to Turing Machine or Mastermind. Pick a game and a difficulty and it generates a fresh puzzle. The menu shows five plane windows: dawn clouds, farmland, a night city, a balloon over the sea and a plane full of animals, and a small plane crosses the sky as each puzzle fills in.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Carry-On">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -17,6 +17,7 @@
     <section><span class="view" data-view="su"></span><div><h2>Sudoku</h2><p>One of each number in every row, column and box.</p><button class="resume" id="su-resume" hidden></button><div class="lv" id="su-lv"></div></div></section>
     <section><span class="view" data-view="sa"></span><div><h2>Safecracker</h2><p>Out-think three dials. <button class="link" data-rules="sa">How to play</button></p><button class="resume" id="sa-resume" hidden></button><div class="lv" id="sa-lv"></div></div></section>
     <section><span class="view" data-view="pi"></span><div><h2>Nonograms</h2><p>Numbers hide a picture. <button class="link" data-rules="pi">How to play</button></p><button class="resume" id="pi-resume" hidden></button><div class="lv" id="pi-lv"></div></div></section>
+    <section><span class="view" data-view="sc"></span><div><h2>Seating Chart</h2><p>Who sits where? <button class="link" data-rules="sc">How to play</button></p><button class="resume" id="sc-resume" hidden></button><div class="lv" id="sc-lv"></div></div></section>
   </div>
   <p id="offline" role="status" hidden></p>
 </main>
@@ -61,6 +62,30 @@
   </div>
 </main>
 
+<main id="sc" hidden>
+  <header class="bar"><button data-home>Menu</button><h1 id="sc-title"></h1><button data-rules="sc">Rules</button><button id="sc-new">New</button></header>
+  <div class="play sc">
+    <div class="top"><div id="deck" role="group" aria-label="Cabin seats, front row first"></div>
+      <div id="crew" role="group" aria-label="Passengers"></div></div>
+    <ol id="clues" aria-label="Clues"></ol>
+    <div class="side"><p id="sc-say" role="status"></p>
+      <div class="tools"><button id="sc-undo">Undo</button><button id="sc-mode" aria-pressed="false">Rule out</button><button id="sc-hint">Hint</button><button id="sc-check" aria-pressed="false">Show mistakes</button></div></div>
+  </div>
+</main>
+
+<dialog id="sc-help" class="rules"><h2 tabindex="-1" autofocus>How to seat everyone</h2>
+  <p>Every seat gets one passenger. Use the clues to work out who goes where. You never need to guess.</p>
+  <div class="eg"><div class="plan" role="img" aria-label="Two rows of seats. A and D are by the windows, B and C are on the aisle. The cat is in 1B, the duck in 1C and the frog in 2B."><b class="nose">Front of plane</b><b>A</b><b>B</b><b></b><b>C</b><b>D</b><i class="v"></i><i>🐱</i><b>1</b><i>🦆</i><i class="v rt"></i><i class="v"></i><i>🐸</i><b>2</b><i></i><i class="v rt"></i></div>
+  <p>The frog is <b>directly behind</b> the cat. The duck is <b>just across the aisle</b> from the cat.</p></div>
+  <ol><li><b>Seat someone.</b> Tap a passenger, then a seat. To move or swap, tap someone who is seated, then another seat.</li>
+  <li><b>Take notes.</b> Pick a passenger, turn on Rule out and cross off seats they can't have. The dots by each passenger show the seats still possible.</li>
+  <li><b>Watch the clues.</b> A clue fades when it fits so far and turns red when it doesn't. It can fit even if a seat is wrong.</li></ol>
+  <div class="eg"><p><b>Window or aisle:</b> A and D are by a window. B and C are on the aisle. Easy has only A and B.</p>
+  <p><b>Left and right side:</b> A and B are left. C and D are right.</p>
+  <p><b>Right next to:</b> side by side, with no aisle between.</p>
+  <p><b>Same row:</b> anywhere in the row, even across the aisle.</p>
+  <p><b>Farther back:</b> in any row behind, not just the next one.</p></div>
+  <div class="foot"><button class="go" data-close>Got it</button></div></dialog>
 <dialog id="pi-help" class="rules"><h2 tabindex="-1" autofocus>How to find the picture</h2>
   <p>Fill the right squares and a picture appears. You never need to guess.</p>
   <div class="eg"><p><b>3 1</b> means three squares together, a gap, then one. Groups always have a gap between them.</p>
@@ -88,5 +113,5 @@
   <p><b>Expert tip:</b> every safe has exactly one solution, and no sensor is there for nothing. You can use that.</p>
   <div class="foot"><button class="go" data-close>Got it</button></div></dialog>
 <dialog id="ask"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="row"><button class="go" id="ask-yes"></button><button id="ask-no"></button></div></dialog>
-<script src="sudoku.js"></script><script src="safe.js"></script><script src="puns.js"></script><script src="quip.js"></script><script src="nono.js"></script><script src="art.js"></script><script src="app.js"></script>
+<script src="sudoku.js"></script><script src="safe.js"></script><script src="puns.js"></script><script src="quip.js"></script><script src="nono.js"></script><script src="seats.js"></script><script src="art.js"></script><script src="app.js"></script>
 </body></html>
