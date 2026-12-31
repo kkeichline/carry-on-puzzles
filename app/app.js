@@ -314,7 +314,7 @@ if ('serviceWorker' in navigator && !local) {
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
     if (installed) navigator.storage?.persist?.().catch(() => {});
     // On iPhone and iPad the home screen app keeps its own copy, so it must be opened once while online.
-    tell(apple && !installed ? 'To play offline: tap Share, then Add to Home Screen, and open it from there once while you have internet.' : 'Saved on this device. Ready to play offline.');
+    tell(apple && !installed ? 'To play offline: tap Share, then Add to Home Screen (it may be under View More). Open it from there once while you have internet.' : 'Saved on this device. Ready to play offline.');
   }).catch(() => {});
 }
 }

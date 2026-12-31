@@ -10,7 +10,7 @@ Plain HTML, CSS and JavaScript, with no build step, no accounts and no tracking 
 
 ## Play offline on iPhone or iPad
 
-1. Open the site in Safari, tap Share, then Add to Home Screen.
+1. Open the site in Safari, tap Share, then Add to Home Screen. Share may be in the menu beside the address, and Add to Home Screen under View More.
 2. Open it once from the home screen while you have internet, until the menu says it is ready to play offline.
 
 ## Run it

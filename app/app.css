@@ -112,3 +112,6 @@ dialog .go{width:100%;min-height:50px}.row{display:grid;gap:8px}
 @media(max-height:500px){#cq .desk{position:static}.su{align-items:start!important}.su #board{width:min(100%,calc(100dvh - 16px))!important}.flight{height:18px;margin-top:0}}
 @media(max-height:500px) and (min-width:600px){.su{grid-template-columns:minmax(0,1fr) 280px}#pad{grid-template-columns:repeat(5,minmax(0,1fr))!important}#pad button{height:48px!important}}
 @media(min-width:700px){#sa-win{padding-top:16px}}
+/* Safari tints its bars from the page background, so match the screen that is showing */
+body:has(#home:not([hidden])){background:var(--wall)}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) body:has(#cq:not([hidden])){background:#fff7f1}}
