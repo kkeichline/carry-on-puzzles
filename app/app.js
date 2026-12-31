@@ -8,10 +8,11 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 
 /* ---------- shell ---------- */
 function show(view) {
-  S.view = view; save();
+  S.view = view; if (view !== 'home') S.last = view; save();
   for (const v of ['home', 'cq', 'su', 'sa']) $(v).hidden = v !== view;
   scrollTo(0, 0);
-  if (view === 'home') for (const g of ['cq', 'su', 'sa']) { const live = S[g] && !S[g].done; $(g + '-resume').hidden = !live; if (live) $(g + '-resume').textContent = `Continue ${NAMES[g][S[g].level]} puzzle`; }
+  const open = ['cq', 'su', 'sa'].filter(g => S[g] && !S[g].done), newest = open.includes(S.last) ? S.last : open[0];
+  if (view === 'home') for (const g of ['cq', 'su', 'sa']) { const live = S[g] && !S[g].done; $(g + '-resume').hidden = !live; $(g + '-resume').classList.toggle('last', g === newest); if (live) $(g + '-resume').textContent = `Continue ${NAMES[g][S[g].level]} puzzle`; }
   if (view === 'cq') { layCq(); drawCq(); }
   if (view === 'su') drawSu();
   if (view === 'sa') drawSa();
@@ -26,7 +27,22 @@ function start(g, level) {
   if (S[g] && !S[g].done && S[g].touched) ask('Start a new puzzle?', `Your ${NAMES[g][S[g].level]} ${TITLE[g]} puzzle isn't finished.`, 'Start new', 'Keep the old one', go, () => show(g));
   else go();
 }
-const won = (g, text) => ask(g === 'sa' ? 'The safe is open!' : 'Solved!', text, 'Play another', 'Menu', () => start(g, S[g].level), () => show('home'));
+// Winning happens on the game screen itself: the controls give way to the result.
+for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left']]) {
+  const w = document.createElement('section'); w.className = 'win'; w.id = g + '-win';
+  w.innerHTML = '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
+  $(g).querySelector(host).append(w);
+  const [again, menu] = w.querySelectorAll('button');
+  again.onclick = () => start(g, S[g].level); menu.onclick = () => show('home');
+}
+const over = g => $(g).classList.toggle('over', !!S[g].done);
+function won(g, head, text) {
+  const w = $(g + '-win'); w.children[0].textContent = head; w.children[1].textContent = text;
+  over(g); w.children[0].focus({ preventScroll: true });
+  if (g === 'sa') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const pop = els => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 260, delay: i * 45, easing: 'ease-out' })); };
 for (const g of ['cq', 'su', 'sa']) {
   $(g + '-lv').innerHTML = NAMES[g].slice(1).map((n, i) => `<button data-n="${i + 1}">${n}</button>`).join('');
   $(g + '-lv').onclick = e => { const n = e.target.closest('button')?.dataset.n; if (n) start(g, +n); };
@@ -54,7 +70,7 @@ function layCq() {
 let cqMsg = '';
 function drawCq() {
   const g = S.cq, used = Object.values(g.guess);
-  $('cq-title').textContent = NAMES.cq[g.level] + ' cryptoquip';
+  over('cq'); $('cq-title').textContent = NAMES.cq[g.level] + ' cryptoquip';
   document.querySelectorAll('#quote button').forEach(b => {
     const c = b.dataset.c, v = g.guess[c], bad = g.check && v && v !== g.key[c];
     b.firstChild.textContent = v || ''; b.classList.toggle('sel', c === g.sel && !g.done); b.classList.toggle('given', g.given.includes(c)); b.classList.toggle('bad', !!bad);
@@ -74,14 +90,15 @@ function setCq(change) {
   settleCq();
 }
 function settleCq() {
-  const g = S.cq, all = lettersCq(g);
+  const g = S.cq, all = lettersCq(g), before = [...document.querySelectorAll('#quote button')].filter(b => b.firstChild.textContent === g.guess[b.dataset.c]).map(b => b.dataset.c);
   g.done = all.every(c => g.guess[c] === g.key[c]);
   if (!g.done && g.guess[g.sel]) {           // move on to the next empty letter
     const text = [...g.cipher].filter(isL), at = text.indexOf(g.sel);
     g.sel = [...text.slice(at), ...text].find(c => !g.guess[c]) || g.sel;
   }
   drawCq(); save();
-  if (g.done) won('cq', Quip.bank[g.id] + (g.hints ? ` (${g.hints} hint${g.hints > 1 ? 's' : ''} used)` : ''));
+  pop([...document.querySelectorAll('#quote button')].filter(b => g.guess[b.dataset.c] && !before.includes(b.dataset.c)).map(b => b.firstChild));
+  if (g.done) won('cq', Quip.raw[g.id], g.hints ? `Solved with ${g.hints} hint${g.hints > 1 ? 's' : ''}.` : 'Solved with no hints.');
   else if (all.every(c => g.guess[c])) ask('Not quite', 'Every letter is filled in, but something is off.', 'Show mistakes', 'Keep looking', () => { g.check = true; drawCq(); save(); });
 }
 const typeCq = k => {
@@ -120,7 +137,7 @@ const cells = [...$('board').children];
 let suMsg = '';
 function drawSu() {
   const g = S.su, v = g.val[g.sel];
-  $('su-title').textContent = `${NAMES.su[g.level]} Sudoku`;
+  over('su'); $('su-title').textContent = `${NAMES.su[g.level]} Sudoku`;
   cells.forEach((b, c) => {
     const n = g.val[c], bad = n && (g.check && n !== g.solution[c] || !g.puzzle[c] && Sudoku.peers[c].some(p => g.val[p] === n));
     b.innerHTML = n ? n : g.notes[c] ? `<span class="mini">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<span>${g.notes[c] >> d & 1 ? d : ''}</span>`).join('')}</span>` : '';
@@ -144,7 +161,11 @@ function enter(d) {
   else { g.val[c] = d; g.notes[c] = 0; for (const p of Sudoku.peers[c]) g.notes[p] &= ~(1 << d); }
   if (g.val.every((x, i) => x === g.solution[i])) g.done = true;
   drawSu(); save();
-  if (g.done) won('su', `You finished ${g.level === 1 || g.level === 4 ? 'an' : 'a'} ${NAMES.su[g.level]} puzzle.`);
+  if (d && !g.pen) {                        // a finished row, column or box gives a little ripple
+    const full = Sudoku.units.filter(u => u.includes(c) && new Set(u.map(x => g.val[x]).filter(Boolean)).size === 9);
+    pop([...new Set(g.done ? cells.keys() : full.flat())].sort((a, b) => a - b).map(x => cells[x]).slice(0, 27));
+  }
+  if (g.done) won('su', 'Every square in its place', `That's ${g.level === 1 || g.level === 4 ? 'an' : 'a'} ${NAMES.su[g.level]} puzzle solved.`);
   else if (g.val.every(Boolean)) ask('Not quite', 'The board is full, but something is off.', 'Show mistakes', 'Keep looking', () => { g.check = true; drawSu(); save(); });
 }
 $('board').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { S.su.sel = +b.dataset.c; drawSu(); save(); } };
@@ -171,6 +192,12 @@ addEventListener('keydown', e => {
 
 /* ---------- safecracker ---------- */
 const newSa = level => ({ ...Safe.generate(level), dials: [1, 1, 1], log: [], wrong: [], cross: [0, 0, 0], out: {}, say: level === 4 ? 'Each sensor shows two questions but watches only one. Tap a question to cross it out.' : 'Set any code on the dials, then check it with a sensor.', done: false, touched: false });
+const LOOT = [
+  ['a rubber duck', 'All that security, for this.', '<path d="M66 72q-8-20 6-14 8 6 22 4-10-26 12-30 22-2 20 20 14 6 8 24-6 16-32 16-30 0-36-20z" fill="#ffd94a"/><path d="M125 44l16 4q-4 9-16 7z" fill="#ff7a33"/><circle cx="113" cy="43" r="3.5" fill="#10233f"/><path d="M84 72q10 10 24 2" fill="none" stroke="#e0b020" stroke-width="4" stroke-linecap="round"/>'],
+  ['one missing sock', 'So that is where it went.', '<path d="M84 24h30v34q0 6 6 9l16 8q10 6 5 14-4 5-12 4l-32-6q-13-3-13-17z" fill="#27b2e0"/><path d="M84 24h30v11H84z" fill="#fff"/><path d="M84 42h30v7H84z" fill="#ff7a33"/><path d="M129 71q-9 8-7 19l7 2q8 1 12-4 5-8-5-14z" fill="#fff"/>'],
+  ['a very old sandwich', 'Close the door. Quickly.', '<path d="M58 56q0-26 42-26t42 26z" fill="#e2a55b"/><path d="M54 58q8 9 15 0 8 9 15 0 8 9 16 0 8 9 15 0 8 9 16 0 7 9 15 0v7H54z" fill="#7cc35a"/><path d="M58 65h84v7H58z" fill="#ff8d7a"/><path d="M58 73h84v5q0 12-12 12H70q-12 0-12-12z" fill="#e2a55b"/>'],
+  ['a spare key to the safe', 'That would have been handy.', '<circle cx="76" cy="60" r="19" fill="none" stroke="#ffd94a" stroke-width="10"/><path d="M95 55h54v10h-7v12h-9V65h-7v9h-9v-9H95z" fill="#ffd94a"/>']
+];
 const DIAL = ['Left', 'Middle', 'Right'], same = (a, b) => a.join() === b.join();
 $('dials').innerHTML = DIAL.map((d, i) => `<div class="dial"><b>${d}</b><button data-i="${i}" data-s="1" aria-label="${d} dial up">▲</button><div class="face"><i></i><span></span></div><button data-i="${i}" data-s="-1" aria-label="${d} dial down">▼</button></div>`).join('');
 $('grid').innerHTML = DIAL.map((d, i) => `<div><span>${d}</span>${[1, 2, 3, 4, 5].map(n => `<button data-i="${i}" data-n="${n}" aria-label="${d} ${n}">${n}</button>`).join('')}</div>`).join('');
@@ -190,10 +217,10 @@ function learned(g, i, t) {
 }
 function drawSa() {
   const g = S.sa, now = g.log.filter(t => same(t.code, g.dials)), left = 3 - now.length, code = g.dials.join(' '), n = tries(g), f = fits(g).length;
-  $('sa-title').textContent = NAMES.sa[g.level] + ' safe';
-  document.querySelectorAll('.face').forEach((el, i) => { el.lastChild.textContent = g.dials[i]; el.firstChild.style.transform = `rotate(${g.dials[i] * 72}deg)`; });
+  over('sa'); $('inside').hidden = !g.done; $('sa-title').textContent = NAMES.sa[g.level] + ' safe';
+  document.querySelectorAll('#dials .face').forEach((el, i) => { el.lastChild.textContent = g.dials[i]; el.firstChild.style.transform = `rotate(${g.dials[i] * 72}deg)`; });
   $('lights').innerHTML = [0, 1, 2].map(i => `<i class="${i < left ? 'on' : ''}"></i>`).join('') + `<span>${left ? `${left} check${left > 1 ? 's' : ''} left` : 'Change a dial'}</span>`;
-  $('lead').textContent = `Codes tried: ${n}. Good target: ${g.par}.` + (g.wrong.length ? ` Not the code: ${g.wrong.map(w => w.join(' ')).join(', ')}.` : '') + (g.level === 1 ? ` ${f} code${f === 1 ? ' matches' : 's match'} your answers so far.` : '');
+  $('lead').textContent = `Codes tried: ${n}. Good target: ${g.par}.` + (g.wrong.length ? ` Not the code: ${g.wrong.map(w => w.join(' ')).join(', ')}.` : '') + (g.level === 1 && !g.done ? ` ${f} code${f === 1 ? ' matches' : 's match'} your answers so far.` : '');
   $('say').textContent = g.say;
   $('sensors').innerHTML = g.sensors.map((s, i) => {
     const t = now.find(t => t.sensor === i), known = g.log.filter(t => t.sensor === i), id = live(g, i), two = s.facts.length > 1;
@@ -231,7 +258,9 @@ $('open').onclick = () => {
   if (!same(g.dials, g.secret)) { if (g.wrong.some(w => same(w, g.dials))) return upSa(`You already tried ${g.dials.join(' ')}.`); g.wrong.push(g.dials.slice()); return upSa(`${g.dials.join(' ')} isn't the code.`); }
   g.done = true; upSa(`Open! The code was ${g.secret.join(' ')}.`);
   const n = tries(g);
-  won('sa', `The code was ${g.secret.join(' ')}. Codes tried: ${n}. Good target: ${g.par}.`);
+  const loot = LOOT[g.secret.reduce((a, b) => a * 5 + b, 0) % LOOT.length];
+  $('inside').innerHTML = `<svg viewBox="0 0 200 110" role="img" aria-label="${loot[0]}"><rect x="30" y="4" width="140" height="102" rx="12" fill="#0f1c30"/><path d="M30 92h140v2q0 12-12 12H42q-12 0-12-12z" fill="#1b2d49"/>${loot[2]}</svg><div class="door" aria-hidden="true"><i></i></div>`;
+  won('sa', `Inside: ${loot[0]}!`, `${loot[1]} The code was ${g.secret.join(' ')}. ${n <= g.par ? `You cracked it in ${n}, right on target.` : `Codes tried: ${n}. Good target: ${g.par}.`}`);
 };
 
 /* ---------- boot: pick up where you left off ---------- */

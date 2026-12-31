@@ -49,7 +49,7 @@
   <header class="bar"><button data-home>Menu</button><h1 id="sa-title"></h1><button id="sa-help">Rules</button><button id="sa-new">New</button></header>
   <div class="play sa">
     <div class="left">
-      <div class="safe"><div id="dials"></div><div id="lights"></div><button id="open">Open the safe</button></div>
+      <div class="safe"><div id="inside" hidden></div><div id="dials"></div><div id="lights"></div><button id="open">Open the safe</button></div>
       <p id="say" role="status"></p>
       <div class="pad"><h2>Notepad</h2><p>Tap a digit to cross it off.</p><div id="grid"></div></div>
     </div>
@@ -63,7 +63,9 @@
   <li><b>Check it with a sensor.</b> Each sensor looks at one thing only, and tells you if your code and the secret code are the same on that one thing. The answer outlined in orange is your code's answer.</li>
   <li><b>Use what you learn.</b> The app marks which answers are ruled out. You get three checks per code, then change a dial to get three more.</li>
   <li><b>Open the safe</b> when you know the code. You can't lose: a wrong guess just counts as another code tried.</li></ol>
-  <div class="eg"><p>Say you set <b>3 1 4</b> and check this sensor:<br><b>Left dial: even or odd?</b></p>
+  <div class="eg"><p>Say you set this code:</p>
+  <div class="demo" role="img" aria-label="Dials set to 3 1 4"><div class="face"><i></i><span>3</span></div><div class="face"><i></i><span>1</span></div><div class="face"><i></i><span>4</span></div></div>
+  <p>and check this sensor:<br><b>Left dial: even or odd?</b></p><div class="chips"><span>even</span><span class="mine">odd</span></div>
   <p><span class="yes">Same</span> The secret left dial is odd too: 1, 3 or 5. It may not be 3.</p>
   <p><span class="no">Different</span> The secret left dial is even: 2 or 4.</p></div>
   <p>The fewer codes you try, the better.</p>

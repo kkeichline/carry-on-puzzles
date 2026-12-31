@@ -131,6 +131,6 @@ const Sudoku = (() => {
     const open = [...g.keys()].filter(c => !g[c]).sort((a, b) => bits(can(a)) - bits(can(b))), c = open[0];
     return { c, text: bits(can(c)) === 1 ? `Every other digit is blocked, so this is ${solution[c]}.` : `This one takes pencil notes to prove. It is ${solution[c]}.` };
   }
-  return { generate, solve, hint, peers };
+  return { generate, solve, hint, peers, units };
 })();
 if (typeof module !== 'undefined') module.exports = Sudoku;

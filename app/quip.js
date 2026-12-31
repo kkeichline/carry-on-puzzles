@@ -1,6 +1,6 @@
 /* Cryptoquip engine: a pun from the bank behind a fresh letter swap. */
 const Quip = (() => {
-  const AZ = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], bank = (typeof PUNS !== 'undefined' ? PUNS : require('./puns.js')).map(p => p.toUpperCase());
+  const AZ = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], raw = typeof PUNS !== 'undefined' ? PUNS : require('./puns.js'), bank = raw.map(p => p.toUpperCase());
   const count = t => { const n = {}; for (const c of t) if (c >= 'A' && c <= 'Z') n[c] = (n[c] || 0) + 1; return n; };
   // Harder: many different letters, many seen only once, few tiny words, little text to go on.
   const score = t => {
@@ -25,6 +25,6 @@ const Quip = (() => {
     const given = shuffle(freq.slice(1, 11)).slice(0, STARTERS[level]).map(c => back[c]);
     return { level, id, cipher, key, given, seen: [...seen, id] };
   }
-  return { generate, bank, band, count };
+  return { generate, raw, bank, band, count };
 })();
 if (typeof module !== 'undefined') module.exports = Quip;
