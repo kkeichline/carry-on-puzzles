@@ -1,6 +1,6 @@
 {
   "name": "Carry-On puzzles", "short_name": "Carry-On",
-  "description": "Cryptoquips, Sudoku and Safecracker, with or without wifi.",
+  "description": "Cryptoquips, Sudoku, Safecracker and Nonograms, with or without wifi.",
   "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#e6f0f6", "theme_color": "#e6f0f6",
   "icons": [

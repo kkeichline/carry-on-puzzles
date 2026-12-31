@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Carry-On puzzles</title>
-<meta name="claude:search" content="A pocket puzzle collection for phone and tablet with Cryptoquips (pun cryptograms), Sudoku and Safecracker, a code-breaking deduction game similar to Turing Machine or Mastermind. Pick a game and a difficulty and it generates a fresh puzzle. The menu shows three plane windows: dawn clouds, farmland and a night city, and a small plane crosses the sky as each puzzle fills in.">
+<meta name="claude:search" content="A pocket puzzle collection for phone and tablet with Cryptoquips (pun cryptograms), Sudoku, Nonograms (picture logic) and Safecracker, a code-breaking deduction game similar to Turing Machine or Mastermind. Pick a game and a difficulty and it generates a fresh puzzle. The menu shows four plane windows: dawn clouds, farmland, a night city and a balloon over the sea, and a small plane crosses the sky as each puzzle fills in.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Carry-On">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,7 +15,8 @@
   <div class="games">
     <section><span class="view" data-view="cq"></span><div><h2>Cryptoquips</h2><p>Every letter is another in disguise. Find the pun.</p><button class="resume" id="cq-resume" hidden></button><div class="lv" id="cq-lv"></div></div></section>
     <section><span class="view" data-view="su"></span><div><h2>Sudoku</h2><p>One of each number in every row, column and box.</p><button class="resume" id="su-resume" hidden></button><div class="lv" id="su-lv"></div></div></section>
-    <section><span class="view" data-view="sa"></span><div><h2>Safecracker</h2><p>Out-think three dials. <button class="link" id="home-help">How to play</button></p><button class="resume" id="sa-resume" hidden></button><div class="lv" id="sa-lv"></div></div></section>
+    <section><span class="view" data-view="sa"></span><div><h2>Safecracker</h2><p>Out-think three dials. <button class="link" data-rules="sa">How to play</button></p><button class="resume" id="sa-resume" hidden></button><div class="lv" id="sa-lv"></div></div></section>
+    <section><span class="view" data-view="pi"></span><div><h2>Nonograms</h2><p>Numbers hide a picture. <button class="link" data-rules="pi">How to play</button></p><button class="resume" id="pi-resume" hidden></button><div class="lv" id="pi-lv"></div></div></section>
   </div>
   <p id="offline" role="status" hidden></p>
 </main>
@@ -39,7 +40,7 @@
 </main>
 
 <main id="sa" hidden>
-  <header class="bar"><button data-home>Menu</button><h1 id="sa-title"></h1><button id="sa-help">Rules</button><button id="sa-new">New</button></header>
+  <header class="bar"><button data-home>Menu</button><h1 id="sa-title"></h1><button data-rules="sa">Rules</button><button id="sa-new">New</button></header>
   <div class="play sa">
     <div class="left">
       <div class="safe"><div id="inside" hidden></div><div id="dials"></div><div id="lights"></div><button id="open">Open the safe</button></div>
@@ -50,7 +51,28 @@
   </div>
 </main>
 
-<dialog id="help"><h2 tabindex="-1" autofocus>How to crack the safe</h2>
+<main id="pi" hidden>
+  <header class="bar"><button data-home>Menu</button><h1 id="pi-title"></h1><button data-rules="pi">Rules</button><button id="pi-new">New</button></header>
+  <div class="play pi">
+    <div class="frame"><div id="pix" role="group" aria-label="Nonogram grid"></div></div>
+    <div class="side"><p id="pi-say" role="status"></p>
+      <div id="pi-mode" role="group" aria-label="What a tap does"><button data-m="1"><i class="sq"></i>Fill</button><button data-m="2"><i class="ex"></i>Mark empty</button></div>
+      <div class="tools"><button id="pi-undo">Undo</button><button id="pi-hint">Hint</button><button id="pi-check" aria-pressed="false">Show mistakes</button></div></div>
+  </div>
+</main>
+
+<dialog id="pi-help" class="rules"><h2 tabindex="-1" autofocus>How to find the picture</h2>
+  <p>Fill the right squares and a picture appears. You never need to guess.</p>
+  <div class="eg"><p><b>3 1</b> means three squares together, a gap, then one. Groups always have a gap between them.</p>
+  <div class="strip" role="img" aria-label="3 1: three filled, one empty, one filled"><b>3 1</b><i class="f"></i><i class="f"></i><i class="f"></i><i class="x"></i><i class="f"></i></div>
+  <p><b>4</b> could start at the left or one square over. Either way it covers the middle three, so fill those now.</p>
+  <div class="strip" role="img" aria-label="4: the middle three squares are certain"><b>4</b><i></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i></div></div>
+  <ol><li><b>Rows and columns both count.</b> Side numbers go left to right, top numbers go top to bottom. 0 means all empty.</li>
+  <li><b>Fill what you're sure of.</b> Tap a square or drag along several. Tap again to clear.</li>
+  <li><b>Mark the empty ones.</b> Crossing off squares that can't be filled makes the rest easier.</li></ol>
+  <p>Numbers fade when the count fits, even if a square is in the wrong place.</p>
+  <div class="foot"><button class="go" data-close>Got it</button></div></dialog>
+<dialog id="help" class="rules"><h2 tabindex="-1" autofocus>How to crack the safe</h2>
   <p>There is a secret code on three dials. Each dial is 1 to 5, and digits can repeat.</p>
   <div class="eg"><p>A sensor compares your code with the secret on one thing. Say you set:</p>
   <div class="demo" role="img" aria-label="Dials set to 3 1 4"><div class="face"><i></i><span>3</span></div><div class="face"><i></i><span>1</span></div><div class="face"><i></i><span>4</span></div></div>
@@ -66,5 +88,5 @@
   <p><b>Expert tip:</b> every safe has exactly one solution, and no sensor is there for nothing. You can use that.</p>
   <div class="foot"><button class="go" data-close>Got it</button></div></dialog>
 <dialog id="ask"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="row"><button class="go" id="ask-yes"></button><button id="ask-no"></button></div></dialog>
-<script src="sudoku.js"></script><script src="safe.js"></script><script src="puns.js"></script><script src="quip.js"></script><script src="art.js"></script><script src="app.js"></script>
+<script src="sudoku.js"></script><script src="safe.js"></script><script src="puns.js"></script><script src="quip.js"></script><script src="nono.js"></script><script src="art.js"></script><script src="app.js"></script>
 </body></html>

@@ -1,38 +1,44 @@
 {
 const $ = id => document.getElementById(id), KEY = 'carry-on-1';
-const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'] };
-const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker' };
-let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, helped: false };
+const GAMES = ['cq', 'su', 'sa', 'pi'];
+const NAMES = { cq: ['', 'Easy', 'Medium', 'Hard', 'Expert'], su: ['', 'Easy', 'Medium', 'Hard', 'Expert'], sa: ['', 'Starter', 'Tricky', 'Hard', 'Fiendish'], pi: ['', 'Easy', 'Medium', 'Hard', 'Expert'] };
+const TITLE = { cq: 'Cryptoquip', su: 'Sudoku', sa: 'Safecracker', pi: 'nonogram' };
+let S = { view: 'home', cq: null, seen: {}, su: null, sa: null, pi: null, helped: false, helpedPi: false };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 /* ---------- shell ---------- */
 document.querySelectorAll('[data-view]').forEach(v => { v.innerHTML = Art.window(v.dataset.view); });
 $('trail').innerHTML = Art.trail;
-for (const g of ['cq', 'su', 'sa']) $(g).querySelector('.bar').insertAdjacentHTML('beforeend', Art.flight(g));
+for (const g of GAMES) $(g).querySelector('.bar').insertAdjacentHTML('beforeend', Art.flight(g));
 const fly = (g, part) => $(g).style.setProperty('--fly', Math.max(0, Math.min(1, part)).toFixed(3));
 function show(view) {
+  dropStroke();
   S.view = view; if (view !== 'home') S.last = view; save();
-  for (const v of ['home', 'cq', 'su', 'sa']) $(v).hidden = v !== view;
+  for (const v of ['home', ...GAMES]) $(v).hidden = v !== view;
   scrollTo(0, 0);
-  const open = ['cq', 'su', 'sa'].filter(g => S[g] && !S[g].done), newest = open.includes(S.last) ? S.last : open[0];
-  if (view === 'home') for (const g of ['cq', 'su', 'sa']) { const live = S[g] && !S[g].done; $(g + '-resume').hidden = !live; $(g + '-resume').classList.toggle('last', g === newest); if (live) $(g + '-resume').textContent = `Continue ${NAMES[g][S[g].level]} puzzle`; }
+  const open = GAMES.filter(g => S[g] && !S[g].done), newest = open.includes(S.last) ? S.last : open[0];
+  if (view === 'home') for (const g of GAMES) { const live = S[g] && !S[g].done; $(g + '-resume').hidden = !live; $(g + '-resume').classList.toggle('last', g === newest); if (live) $(g + '-resume').textContent = `Continue ${NAMES[g][S[g].level]} puzzle`; }
   if (view === 'cq') { layCq(); drawCq(); }
   if (view === 'su') drawSu();
   if (view === 'sa') drawSa();
+  if (view === 'pi') { layPi(); drawPi(); }
 }
 function ask(h, p, yes, no, onYes, onNo) {
   $('ask-h').textContent = h; $('ask-p').textContent = p; $('ask-yes').textContent = yes; $('ask-no').textContent = no;
   $('ask-yes').onclick = () => { $('ask').close(); onYes(); }; $('ask-no').onclick = () => { $('ask').close(); onNo?.(); };
   $('ask').showModal();
 }
+// The two games with rules explain themselves the first time.
+const RULES = { sa: ['help', 'helped'], pi: ['pi-help', 'helpedPi'] };
+const rules = g => { const [id, flag] = RULES[g]; S[flag] = true; save(); $(id).showModal(); };
 function start(g, level) {
-  const go = () => { S[g] = { cq: newCq, su: newSu, sa: newSa }[g](level); show(g); if (g === 'sa' && !S.helped) { S.helped = true; save(); $('help').showModal(); } };
+  const go = () => { dropStroke(); S[g] = { cq: newCq, su: newSu, sa: newSa, pi: newPi }[g](level); show(g); if (RULES[g] && !S[RULES[g][1]]) rules(g); };
   if (S[g] && !S[g].done && S[g].touched) ask('Start a new puzzle?', `Your ${NAMES[g][S[g].level]} ${TITLE[g]} puzzle isn't finished.`, 'Start new', 'Keep the old one', go, () => show(g));
   else go();
 }
 // Winning happens on the game screen itself: the controls give way to the result.
-for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left']]) {
+for (const [g, host] of [['cq', '.desk'], ['su', '.side'], ['sa', '.left'], ['pi', '.side']]) {
   const w = document.createElement('section'); w.className = 'win'; w.id = g + '-win';
   w.innerHTML = (Art.scenes[g] || '') + '<h2 tabindex="-1"></h2><p></p><div class="row"><button class="go">Play another</button><button>Menu</button></div>';
   $(g).querySelector(host).append(w);
@@ -43,19 +49,19 @@ const over = g => $(g).classList.toggle('over', !!S[g].done);
 function won(g, head, text) {
   const w = $(g + '-win'); const h = w.querySelector('h2'); h.textContent = head; w.querySelector('p').textContent = text;
   over(g); h.focus({ preventScroll: true });
-  if (g === 'sa') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
+  if (g === 'sa' || g === 'pi') scrollTo(0, 0); else w.scrollIntoView({ block: 'nearest' });
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const pop = els => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 260, delay: i * 45, easing: 'ease-out' })); };
-for (const g of ['cq', 'su', 'sa']) {
+const pop = (els, wait = (_, i) => i * 45) => { if (!calm.matches) els.forEach((el, i) => el.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 260, delay: wait(el, i), easing: 'ease-out' })); };
+for (const g of GAMES) {
   $(g + '-lv').innerHTML = NAMES[g].slice(1).map((n, i) => `<button data-n="${i + 1}">${n}</button>`).join('');
   $(g + '-lv').onclick = e => { const n = e.target.closest('button')?.dataset.n; if (n) start(g, +n); };
   $(g + '-resume').onclick = () => { try { show(g); } catch { S[g] = null; show('home'); } };
   $(g + '-new').onclick = () => start(g, S[g].level);
 }
 document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => show('home'));
-$('home-help').onclick = $('sa-help').onclick = () => { S.helped = true; save(); $('help').showModal(); };
-document.querySelector('[data-close]').onclick = () => $('help').close();
+document.querySelectorAll('[data-rules]').forEach(b => b.onclick = () => rules(b.dataset.rules));
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 /* ---------- cryptoquips ---------- */
 function newCq(level) {
@@ -276,6 +282,109 @@ $('open').onclick = () => {
   won('sa', `Inside: ${loot[0]}!`, `${loot[1]} The code was ${g.secret.join(' ')}. ${!n ? 'You guessed it straight off!' : n < g.par ? `Codes tried first: ${n}, better than the target of ${g.par}.` : n === g.par ? `Codes tried first: ${n}, right on target.` : `Codes tried first: ${n}. Good target: ${g.par}.`}`);
 };
 
+/* ---------- nonograms ---------- */
+// Squares are kept as a string: 0 untouched, 1 filled, 2 marked empty.
+const newPi = level => { const { seen, ...p } = Nono.generate(level, S.seen['p' + level]); S.seen['p' + level] = seen; return { ...p, cells: '0'.repeat(p.n * p.n), undo: [], sel: 0, mark: '1', check: false, done: false, touched: false }; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// A few picture colors need to be lighter on the night theme.
+const NIGHT = { '#a86b3c': '#c98a55', '#8a63d2': '#a688ea', '#6f8aa3': '#93adc6' };
+let piTip = null, piMsg = '', piClues = [], pix = [], clueEls = [];
+const lineName = (n, i) => i < n ? `Row ${i + 1}` : `Column ${i - n + 1}`;
+const lineDone = (g, i) => Nono.runs(Nono.lineOf(g.cells, g.n, i)).join() === piClues[i].join();
+function layPi() {
+  const g = S.pi, n = g.n; $('pix').setAttribute('aria-label', 'Nonogram grid'); piClues = Nono.cluesOf(g.sol, n); piTip = null;
+  const num = c => (c.length ? c : [0]), a = Math.max(...piClues.slice(0, n).map(c => num(c).reduce((w, x) => w + String(x).length * .34 + .28, .1))), b = Math.max(...piClues.slice(n).map(c => num(c).length)) * .64 + .16;
+  const box = $('pix'); for (const [k, v] of [['--n', n], ['--a', a.toFixed(2)], ['--b', b.toFixed(2)]]) box.style.setProperty(k, v);
+  const lines = first => `minmax(0,${first.toFixed(2)}fr) repeat(${n},minmax(0,1fr))`; box.style.gridTemplateColumns = lines(a); box.style.gridTemplateRows = lines(b);
+  const clue = i => `<div class="clue ${i < n ? 'rowc' : 'colc'}" role="note" aria-label="${lineName(n, i)}: ${num(piClues[i]).join(' ')}">${num(piClues[i]).map(x => `<span>${x}</span>`).join('')}</div>`;
+  const step = n === 8 ? 4 : 5;
+  let h = '<div></div>'; for (let c = 0; c < n; c++) h += clue(n + c);
+  for (let r = 0; r < n; r++) { h += clue(r); for (let c = 0; c < n; c++) h += `<button data-c="${r * n + c}" class="${(c + 1) % step && c !== n - 1 ? '' : 'r'} ${(r + 1) % step && r !== n - 1 ? '' : 'b'} ${c ? '' : 'l'} ${r ? '' : 't'}"></button>`; }
+  box.innerHTML = h; pix = [...box.querySelectorAll('button')]; const cl = [...box.querySelectorAll('.clue')]; clueEls = [...cl.slice(n), ...cl.slice(0, n)];
+}
+function drawPi() {
+  const g = S.pi, n = g.n, on = (el, k, t) => el.classList.toggle(k, !!t), need = [...g.sol].filter(v => v === '1').length;
+  over('pi'); $('pi-title').textContent = NAMES.pi[g.level] + ' nonogram'; fly('pi', g.done ? 1 : Math.min(.95, [...g.cells].filter(v => v === '1').length / need));
+  const color = Nono.label(g).color; $('pix').style.setProperty('--pic', color); $('pix').style.setProperty('--pic-night', NIGHT[color] || color);
+  const line = new Set(piTip?.at), aim = new Set(piTip?.fill?.length ? piTip.fill : piTip?.empty), live = g.touched && !g.done;
+  pix.forEach((b, c) => {
+    const v = g.cells[c], bad = !g.done && (v === '1' && g.sol[c] === '0' || v === '2' && g.sol[c] === '1') && (g.check || piTip?.bad === c);
+    on(b, 'f', v === '1'); on(b, 'x', v === '2' && !g.done); on(b, 'bad', bad); on(b, 'near', line.size ? line.has(c) : live && (c % n === g.sel % n || Math.floor(c / n) === Math.floor(g.sel / n))); on(b, 'tip', aim.has(c)); b.tabIndex = c === g.sel ? 0 : -1;
+    b.setAttribute('aria-label', `Row ${Math.floor(c / n) + 1} column ${c % n + 1}, ${['blank', 'filled', 'marked empty'][v]}${bad ? ', mistake' : ''}`);
+  });
+  clueEls.forEach((el, i) => { on(el, 'ok', lineDone(g, i)); on(el, 'on', live && !line.size && (i < n ? Math.floor(g.sel / n) === i : g.sel % n === i - n)); });
+  $('pi-say').textContent = piMsg || piTip?.say || (!g.done && [...g.cells].filter(v => v === '1').length >= need ? "That's enough squares, but something's off. Try Show mistakes." : ''); piMsg = '';
+  $('pi-undo').disabled = !g.undo.length || g.done; $('pi-hint').disabled = g.done; $('pi-check').setAttribute('aria-pressed', g.check);
+  $('pi-mode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === g.mark));
+}
+// One stroke, however many squares it covers, is one step to undo.
+function settlePi(was) {
+  const g = S.pi; if (g.cells === was) return drawPi();
+  g.undo.push(was); if (g.undo.length > 60) g.undo.shift(); g.touched = true; piTip = null;
+  const before = piClues.map((_, i) => Nono.runs(Nono.lineOf(was, g.n, i)).join() === piClues[i].join());
+  g.done = [...g.sol].every((v, c) => (v === '1') === (g.cells[c] === '1'));
+  drawPi(); save();
+  if (g.done) {
+    const l = Nono.label(g); $('pix').setAttribute('aria-label', 'The finished picture: ' + l.name);
+    pop(pix.filter((_, c) => g.sol[c] === '1'), b => (Math.floor(b.dataset.c / g.n) + b.dataset.c % g.n) * 28); won('pi', `It's ${l.name}!`, l.alien ? `A visitor from far away. ${l.line}` : l.line);
+  } else piClues.forEach((c, i) => { if (c.length && !before[i] && lineDone(g, i)) pop(Nono.cellsOf(g.n, i).map(c => pix[c])); });
+}
+// A stroke starts on one square and runs along its row or column. A tap can clear a square, but a drag only ever adds,
+// and it never paints over the other kind of mark.
+let stroke = null, handled = 0;
+function brush(base, from, to, mark) {
+  const g = S.pi, n = g.n, a = [...base], set = from === to && base[from] === mark ? '0' : mark;
+  const across = Math.floor(from / n) === Math.floor(to / n), step = (across ? 1 : n) * Math.sign(to - from);
+  a[from] = set; let k = 1; for (let c = from; c !== to;) { c += step; k++; if (base[c] === '0') a[c] = set; }
+  g.cells = a.join(''); g.sel = to; return k;
+}
+const box = $('pix');
+box.onpointerdown = e => {
+  const b = e.target.closest('[data-c]'), g = S.pi; if (!b || g.done || stroke || e.button > 2) return;
+  const at = +b.dataset.c; stroke = { id: e.pointerId, from: at, to: at, base: g.cells, sel: g.sel, mark: e.button === 2 ? (g.mark === '1' ? '2' : '1') : g.mark, axis: '' };
+  try { box.setPointerCapture(e.pointerId); } catch {}
+  handled = Date.now(); piTip = null; brush(g.cells, at, at, stroke.mark); drawPi();
+};
+box.onpointermove = e => {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  const n = S.pi.n, one = pix[0].getBoundingClientRect(), last = pix[n * n - 1].getBoundingClientRect(), clamp = v => Math.max(0, Math.min(n - 1, v));
+  let r = clamp(Math.floor((e.clientY - one.top) / (last.bottom - one.top) * n)), c = clamp(Math.floor((e.clientX - one.left) / (last.right - one.left) * n));
+  const r0 = Math.floor(stroke.from / n), c0 = stroke.from % n;
+  if (!stroke.axis && (r !== r0 || c !== c0)) stroke.axis = Math.abs(c - c0) >= Math.abs(r - r0) ? 'x' : 'y';
+  if (stroke.axis === 'y') c = c0; else r = r0;
+  const to = r * n + c; if (to === stroke.to) return;
+  stroke.to = to; const k = brush(stroke.base, stroke.from, to, stroke.mark); piMsg = k > 1 ? plural(k, 'square') : ''; drawPi();
+};
+box.onpointerup = e => { if (!stroke || e.pointerId !== stroke.id) return; const was = stroke.base; stroke = null; handled = Date.now(); settlePi(was); };
+const dropStroke = () => { if (!stroke) return; S.pi.cells = stroke.base; S.pi.sel = stroke.sel; stroke = null; drawPi(); };
+box.onpointercancel = dropStroke;
+box.oncontextmenu = e => e.preventDefault();
+const tapPi = (c, mark) => { const g = S.pi, was = g.cells; if (g.done || stroke) return; brush(was, c, c, mark); settlePi(was); };
+// Keyboards and VoiceOver send a click without a stroke.
+box.onclick = e => { const b = e.target.closest('[data-c]'); if (b && Date.now() - handled > 400) tapPi(+b.dataset.c, S.pi.mark); };
+$('pi-mode').onclick = e => { const b = e.target.closest('button'); if (b) { dropStroke(); S.pi.mark = b.dataset.m; drawPi(); save(); } };
+$('pi-undo').onclick = () => { dropStroke(); const g = S.pi; if (g.done || !g.undo.length) return; g.cells = g.undo.pop(); piTip = null; drawPi(); save(); };
+$('pi-check').onclick = () => { dropStroke(); const g = S.pi; g.check = !g.check; if (g.check && ![...g.cells].some((v, c) => v === '1' && g.sol[c] === '0' || v === '2' && g.sol[c] === '1')) piMsg = 'No mistakes so far.'; drawPi(); save(); };
+$('pi-hint').onclick = () => {
+  dropStroke();
+  const g = S.pi, n = g.n; if (g.done) return;
+  if (piTip?.fill && piTip.cells === g.cells) { const was = g.cells, a = [...was]; piTip.fill.forEach(c => { a[c] = '1'; }); if (piTip.both) piTip.empty.forEach(c => { a[c] = '2'; }); g.cells = a.join(''); return settlePi(was); }
+  const bad = [...g.cells].findIndex((v, c) => v === '1' && g.sol[c] === '0' || v === '2' && g.sol[c] === '1');
+  if (bad >= 0) { g.sel = bad; g.touched = true; piTip = { at: [], bad, say: `Row ${Math.floor(bad / n) + 1}, column ${bad % n + 1} is wrong. Clear it first.` }; return drawPi(); }
+  const h = Nono.hint(g.sol, n, g.cells); if (!h) return;
+  const where = lineName(n, h.i), clue = h.clue.join(' '), f = h.fill.length, k = h.empty.length, these = x => x === 1 ? 'this square' : `these ${x} squares`;
+  piTip = { at: Nono.cellsOf(n, h.i), fill: h.fill, empty: h.empty, both: !f || h.only, cells: g.cells };
+  piTip.say = (!clue ? `${where}: 0 means it's all empty.` : f ? h.only ? `${where}: ${clue} fits only one way.` : `${where}: wherever ${clue} goes, it covers ${these(f)}.`
+    : lineDone(g, h.i) ? `${where} has all its squares. The rest are empty.` : `${where}: wherever ${clue} goes, ${these(k)} ${k === 1 ? 'stays' : 'stay'} empty.`) + ' Tap Hint again and I\'ll do it.';
+  drawPi();
+};
+addEventListener('keydown', e => {
+  if (S.view !== 'pi' || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || stroke || S.pi.done) return;
+  const g = S.pi, n = g.n, r = Math.floor(g.sel / n), c = g.sel % n, m = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+  if (m) { e.preventDefault(); g.sel = Math.max(0, Math.min(n - 1, r + m[0])) * n + Math.max(0, Math.min(n - 1, c + m[1])); drawPi(); pix[g.sel].focus(); }
+  else if (e.key === 'x' && !e.repeat) tapPi(g.sel, '2');
+});
+
 /* ---------- boot: pick up where you left off ---------- */
 const boot = data => {
   let old = data?.view ? data : null;
@@ -294,11 +403,14 @@ const boot = data => {
     su: g => nums(g.puzzle, 81, 0, 9) && nums(g.solution, 81, 1, 9) && nums(g.val, 81, 0, 9) && nums(g.notes, 81, 0, 1023) && nums([g.sel], 1, 0, 80) && undos(g.undo, u => nums(u[0], 81, 0, 9) && nums(u[1], 81, 0, 1023)),
     sa: g => code(g.secret) && code(g.dials) && nums(g.cross, 3, 0, 63) && nums([g.par], 1, 0, 12) && str(g.say) && obj(g.out) && Array.isArray(g.wrong) && g.wrong.length <= 125 && g.wrong.every(code)
       && Array.isArray(g.sensors) && g.sensors.length > 0 && g.sensors.length <= 5 && g.sensors.every(s => Array.isArray(s?.facts) && [1, 2].includes(s.facts.length) && s.facts.every(f => str(f) && Object.hasOwn(Safe.facts, f)) && nums([s.real], 1, 0, s.facts.length - 1))
-      && Array.isArray(g.log) && g.log.length <= 2000 && g.log.every(t => code(t?.code) && nums([t.sensor], 1, 0, g.sensors.length - 1))
+      && Array.isArray(g.log) && g.log.length <= 2000 && g.log.every(t => code(t?.code) && nums([t.sensor], 1, 0, g.sensors.length - 1)),
+    pi: g => { const size = Nono.SIZE[g.level], grid = (s, re) => str(s) && s.length === size * size && re.test(s);
+      return g.n === size && grid(g.sol, /^[01]+$/) && g.sol.includes('1') && grid(g.cells, /^[012]+$/) && nums([g.pic], 1, -1, Nono.PICS[g.level].length - 1) && nums([g.crew], 1, 0, Nono.CREW - 1) && nums([g.sel], 1, 0, size * size - 1)
+        && (g.mark === '1' || g.mark === '2') && Array.isArray(g.undo) && g.undo.length <= 60 && g.undo.every(u => grid(u, /^[012]+$/)); }
   };
-  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' } };
+  const fill = { cq: { undo: [], hints: 0 }, su: { undo: [], sel: 0 }, sa: { log: [], wrong: [], cross: [0, 0, 0], out: {}, say: '' }, pi: { undo: [], sel: 0, mark: '1', crew: 0 } };
   for (const g in good) { const x = obj(S[g]) && { touched: true, ...fill[g], ...S[g] }; S[g] = x && [1, 2, 3, 4].includes(x.level) && good[g](x) ? x : null; }
-  const view = Object.hasOwn(good, S.view) && S[S.view] && !S[S.view].done ? S.view : 'home';
+  const view = str(S.view) && Object.hasOwn(good, S.view) && S[S.view] && !S[S.view].done ? S.view : 'home';
   try { show(view); } catch { if (view !== 'home') S[view] = null; show('home'); }
 };
 const hot = window.claude?.hot;
